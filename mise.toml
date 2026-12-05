@@ -1,0 +1,15 @@
+[tools]
+# Same release as the controllers on homelab-prod (clusters/homelab-prod/flux-system).
+flux2 = "2.10.1"
+# The cluster's minor release (homelab-infra: rke2_version v1.36.6).
+kubectl = "1.36.7"
+# Keep yamllint on the same release as .pre-commit-config.yaml.
+pre-commit = "4.6.2"
+yamllint = "1.38.0"
+
+[tasks.lint]
+description = "Check YAML style and build every Kustomization directory"
+run = [
+  "yamllint .",
+  "for d in infrastructure/controllers infrastructure/configs apps/homelab-prod; do kubectl kustomize $d >/dev/null || exit 1; done",
+]
