@@ -1,50 +1,85 @@
 # homelab-gitops
 
-Kubernetes manifests, Helm values, and GitOps configuration for my homelab — covering the workload cluster (k3s + ArgoCD) and management cluster (k3s + Flux).
+Everything that runs in the homelab Kubernetes clusters, reconciled by [Flux](https://fluxcd.io).
+Nothing is applied to a cluster by hand: a change merged to `main` is what changes the cluster.
 
-This is one of three repos that make up my homelab infrastructure. [homelab-terraform](https://github.com/DaltonBuilds/homelab-terraform) provisions the VMs, [homelab-ansible](https://github.com/DaltonBuilds/homelab-ansible) configures the OS, and this repo drives everything running in Kubernetes.
+Design and acceptance criteria live in [homelab-odyssey](https://github.com/DaltonBuilds/homelab-odyssey)
+(Tier 2, Phase 2.12; ADR-002). The VMs and the RKE2 install come from
+[homelab-infra](https://github.com/DaltonBuilds/homelab-infra). Status is tracked in YouTrack,
+starting with [HOMELAB-101](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-101).
+
+> Before December 2026 this repository held the v4 homelab (k3s, ArgoCD app-of-apps, Flux on a
+> mgmt VM). That history is still in Git; the last v4 commit is `9a3ffe6`.
 
 ## Clusters
 
-**Workload cluster** — managed by ArgoCD using an app-of-apps pattern. Four nodes: gandalf (control plane) + aragorn, legolas, gimli (workers).
+| Cluster | Distribution | Flux path |
+|---|---|---|
+| homelab-prod | RKE2, 1 control plane + 3 workers | `clusters/homelab-prod` |
 
-**Management cluster** — single-node k3s on a dedicated VM (`mgmt-plane`), managed by Flux. Runs the observability stack independently from the workload cluster so it stays up during rebuilds.
+homelab-dev and homelab-mgmt come later.
 
-## Stack
-
-| Layer | Tool |
-|---|---|
-| CNI | Cilium (eBPF, replaces kube-proxy + Flannel) |
-| Load balancing | Cilium L2 announcements (replaces MetalLB) |
-| Ingress | Cilium Gateway API |
-| GitOps (workload) | ArgoCD with app-of-apps |
-| GitOps (mgmt) | Flux |
-| TLS | cert-manager with DNS-01 via Cloudflare |
-| Secrets | External Secrets Operator + GCP Secret Manager |
-| Storage (file) | NFS provisioner backed by ZFS on dedicated VM |
-| Storage (object) | Garage (S3-compatible) |
-| Observability | Prometheus, Loki, Grafana, Alloy, Alertmanager |
-| Tunnel | Cloudflared |
-
-## Structure
+## Layout
 
 ```
-homelab-gitops/
-├── argocd/
-│   ├── root.yaml              # App-of-apps root application
-│   └── apps/                  # ArgoCD Application manifests
-└── apps/
-    ├── cilium/                # L2 IP pool, L2AnnouncePolicy
-    ├── cert-manager/          # ClusterIssuer, Cloudflare secret
-    ├── external-secrets/      # ClusterSecretStore (GCP)
-    ├── nfs-provisioner/       # StorageClass definitions
-    └── platform-ingress/      # HTTPRoute/Ingress for internal tools
+clusters/homelab-prod/
+  flux-system/          # written by `flux bootstrap`; don't edit by hand
+  infrastructure.yaml   # Kustomizations infra-controllers -> infra-configs
+  apps.yaml             # Kustomization apps, after infra-configs
+infrastructure/
+  controllers/          # HelmRepositories, HelmReleases, CRDs
+  configs/              # objects that need the controllers' CRDs (StorageClasses, issuers, ...)
+apps/
+  base/<app>/           # shared manifests per app
+  homelab-prod/         # the apps homelab-prod runs, with its patches
 ```
 
-## App-of-Apps
+Flux applies `infra-controllers`, then `infra-configs`, then `apps` (`dependsOn`, with `wait: true`),
+so a config never lands before the CRD it needs.
 
-ArgoCD is bootstrapped by applying `argocd/root.yaml` after initial install. The root app watches `argocd/apps/` and creates child Applications for each component. All apps sync from this repo, so the cluster state is fully recoverable from Git.
+## Rules
 
-## Secrets
+- **No secrets in Git, encrypted or not.** Secrets come from OpenBao through External Secrets
+  Operator. Until ESO exists (HOMELAB-108), nothing that needs a secret is deployed.
+- **Pin every version**: Helm chart versions, image tags, the Flux release. There is no Renovate yet,
+  so versions are bumped by hand in a pull request.
+- Every YAML file starts with `---`. Run `mise run lint` before pushing; it also builds each
+  Kustomization directory.
+- Changes go through pull requests. `flux-system/` changes only through `flux bootstrap`.
 
-Secrets are not stored in this repo. External Secrets Operator pulls secrets from GCP Secret Manager at runtime using a `ClusterSecretStore`. The only secret committed is a placeholder reference — actual values live in GCP.
+## Tools
+
+```bash
+mise install    # flux, kubectl, yamllint, pre-commit
+pre-commit install
+```
+
+The kubeconfig comes from homelab-infra (`~/.kube/homelab-prod.yaml`, credentials from `pass`).
+
+## Bootstrap (homelab-prod)
+
+Run once, and again to upgrade Flux. The GitHub token is used only while the command runs, to add a
+read-only deploy key to this repository; the cluster keeps only that key.
+
+```bash
+export KUBECONFIG=~/.kube/homelab-prod.yaml
+GITHUB_TOKEN=$(gh auth token) flux bootstrap github \
+  --context=homelab-prod \
+  --owner=DaltonBuilds \
+  --repository=homelab-gitops \
+  --personal \
+  --branch=main \
+  --path=clusters/homelab-prod \
+  --read-write-key=false
+```
+
+Image automation controllers are left out until Harbor exists.
+
+## Checks
+
+```bash
+flux --context homelab-prod check
+flux --context homelab-prod get sources git
+flux --context homelab-prod get kustomizations
+flux --context homelab-prod get helmreleases -A
+```
