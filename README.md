@@ -43,8 +43,10 @@ so a config never lands before the CRD it needs.
   Operator. Until ESO exists (HOMELAB-108), nothing that needs a secret is deployed.
 - **Pin every version**: Helm chart versions, image tags, the Flux release. There is no Renovate yet,
   so versions are bumped by hand in a pull request.
-- Every YAML file starts with `---`. Run `mise run lint` before pushing; it also builds each
-  Kustomization directory.
+- Every YAML file starts with `---` (generated `flux-system/` files excepted). `mise run lint`
+  runs `scripts/validate.sh`: yamllint, then kubeconform against the Kubernetes and Flux schemas
+  for every manifest and every kustomize build. CI runs the same check on each pull request,
+  and `main` requires it to pass.
 - Changes go through pull requests. `flux-system/` changes only through `flux bootstrap`.
 
 ## Tools
