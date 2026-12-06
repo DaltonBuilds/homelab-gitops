@@ -4,3 +4,4 @@ kind: Kustomization
 resources:
   - cilium-lb
   - nfs-csi
+  - openbao-tokenreview
