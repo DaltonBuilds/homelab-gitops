@@ -1,0 +1,26 @@
+---
+# HOMELAB-91: default StorageClass, backed by the homelab-prod export on nfs-01
+# (ZFS dataset tank/homelab-prod, 800G quota, snapshots every 6 h kept 28 days).
+# Each volume is a subdirectory named <namespace>-<pvc>-<pv>, so it's findable on nfs-01.
+# reclaimPolicy Delete removes the PV object; onDelete: archive renames the directory to
+# archived-<name> instead of deleting the data. Archived directories are removed by hand.
+# The ${...} placeholders are filled in by the driver. Don't enable Flux postBuild
+# substitution on infra-configs, or Flux will blank them out.
+# StorageClass parameters are immutable: changing them means deleting and recreating it.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: nfs-csi
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: nfs.csi.k8s.io
+parameters:
+  server: 192.168.40.51
+  share: /tank/homelab-prod
+  subDir: ${pvc.metadata.namespace}-${pvc.metadata.name}-${pv.metadata.name}
+  onDelete: archive
+reclaimPolicy: Delete
+volumeBindingMode: Immediate
+allowVolumeExpansion: true
+mountOptions:
+  - nfsvers=4.1
