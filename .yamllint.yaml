@@ -4,6 +4,10 @@
 
 extends: default
 
+# Written by flux bootstrap; regenerated, never edited by hand.
+ignore: |
+  clusters/*/flux-system/
+
 rules:
   document-start:
     level: error
