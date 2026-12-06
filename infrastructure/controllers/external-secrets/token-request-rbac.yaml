@@ -1,0 +1,28 @@
+---
+# The ClusterSecretStore logs in to OpenBao with a token for external-secrets/external-secrets
+# (audience openbao), which the controller requests from the TokenRequest API. This grants that
+# one ServiceAccount's token and nothing else (the chart's rbac.serviceAccountTokenCreate is off).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: external-secrets-token-request
+  namespace: external-secrets
+rules:
+  - apiGroups: [""]
+    resources: ["serviceaccounts/token"]
+    resourceNames: ["external-secrets"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: external-secrets-token-request
+  namespace: external-secrets
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: external-secrets-token-request
+subjects:
+  - kind: ServiceAccount
+    name: external-secrets
+    namespace: external-secrets

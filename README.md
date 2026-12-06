@@ -28,7 +28,7 @@ clusters/homelab-prod/
   apps.yaml             # Kustomization apps, after infra-configs
 infrastructure/
   controllers/          # HelmRepositories, HelmReleases, CRDs
-  configs/              # objects that need the controllers' CRDs (StorageClasses, issuers, ...)
+  configs/              # objects that need the controllers' CRDs (StorageClasses, secret stores, ...)
 apps/
   base/<app>/           # shared manifests per app
   homelab-prod/         # the apps homelab-prod runs, with its patches
@@ -40,7 +40,7 @@ so a config never lands before the CRD it needs.
 ## Rules
 
 - **No secrets in Git, encrypted or not.** Secrets come from OpenBao through External Secrets
-  Operator. Until ESO exists (HOMELAB-108), nothing that needs a secret is deployed.
+  Operator; see [Secrets](#secrets).
 - **Pin every version**: Helm chart versions, image tags, the Flux release. There is no Renovate yet,
   so versions are bumped by hand in a pull request.
 - Every YAML file starts with `---` (generated `flux-system/` files excepted). `mise run lint`
@@ -48,6 +48,52 @@ so a config never lands before the CRD it needs.
   for every manifest and every kustomize build. CI runs the same check on each pull request,
   and `main` requires it to pass.
 - Changes go through pull requests. `flux-system/` changes only through `flux bootstrap`.
+
+## Secrets
+
+External Secrets Operator (`infrastructure/controllers/external-secrets`, HOMELAB-109) copies
+values from OpenBao KV into Kubernetes Secrets. Git holds only the `ExternalSecret` that names
+them.
+
+- **One store.** `ClusterSecretStore/openbao` (`infrastructure/configs/external-secrets`) logs in to
+  `auth/k8s-homelab-prod` as role `eso`, whose policy reads `secret/k8s/homelab-prod/*` and nothing
+  else. Apps use it and don't create their own SecretStores.
+- **One KV path per app:** `secret/k8s/homelab-prod/<app>/<name>`, for example
+  `secret/k8s/homelab-prod/miniflux/db` with fields `username` and `password`. In an
+  `ExternalSecret` the key is relative to the `secret` mount: `k8s/homelab-prod/miniflux/db`.
+- **Isolation is per cluster, not per app.** Any namespace's `ExternalSecret` can read any path
+  under the cluster's prefix. Put only homelab-prod app secrets there.
+- **Seeding is done outside Git, by the owner.** Use the root token on an OpenBao node's localhost from a plain
+  terminal, never a file in a repo or a value on a command line. A generated value:
+  `openbao/kv-seed-random.sh k8s/homelab-prod/<app>/<name> <field>` in homelab-infra. A chosen
+  value: `bao kv put -mount=secret k8s/homelab-prod/<app>/<name> <field>=-` on the node, typing the
+  value on stdin.
+- **Rotation:** write a new KV version. ESO picks it up within the `ExternalSecret`'s
+  `refreshInterval` (use `1h` unless the app needs faster); pods that read the Secret only at
+  start need a restart.
+
+```yaml
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: miniflux-db
+  namespace: miniflux
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: miniflux-db
+  dataFrom:
+    - extract:
+        key: k8s/homelab-prod/miniflux/db
+```
+
+Check: `kubectl -n <ns> get externalsecret` shows `SecretSynced`. A path outside the prefix shows
+`SecretSyncedError` with OpenBao's `permission denied`. homelab-infra `openbao/eso-check.sh`
+tests the whole path end to end.
 
 ## Tools
 

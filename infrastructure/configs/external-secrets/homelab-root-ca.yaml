@@ -1,0 +1,24 @@
+---
+# The homelab root CA (public), so ESO can verify OpenBao's listener certificates. Copied from
+# homelab-infra pki/homelab-root-ca.crt (CN=Homelab Root CA, valid to 2036-11-09; SHA-256
+# 2A:2B:A6:2F:A1:C5:95:70:FD:17:55:AB:A9:37:88:62:EB:8F:BB:A3:68:7B:00:15:3D:19:ED:2B:BE:00:5C:B8).
+# homelab-infra openbao/eso-check.sh checks that the two copies match.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: homelab-root-ca
+  namespace: external-secrets
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIB1TCCAVygAwIBAgIRAJtcB9VXwQxMs2vl++jaKh8wCgYIKoZIzj0EAwMwGjEY
+    MBYGA1UEAwwPSG9tZWxhYiBSb290IENBMB4XDTI2MTEwOTAyMzUxNFoXDTM2MTEw
+    OTAyMzUxNFowGjEYMBYGA1UEAwwPSG9tZWxhYiBSb290IENBMHYwEAYHKoZIzj0C
+    AQYFK4EEACIDYgAETA2Wma0PYa9P61XoL/uUrG2W48hqoNpghfRde0Pc1lQQVPEW
+    v6zz05Fs9TvG0pOMLM2Ik9yqjQwIYirLp/mjh5pWS/adB9aevxTfm9bOsx3jO9qN
+    cng+xODfa5ugZqQFo2YwZDASBgNVHRMBAf8ECDAGAQH/AgEBMA4GA1UdDwEB/wQE
+    AwIBBjAdBgNVHQ4EFgQUKm9Xl7yaSdxuHZoHrxs1U9eABuowHwYDVR0jBBgwFoAU
+    Km9Xl7yaSdxuHZoHrxs1U9eABuowCgYIKoZIzj0EAwMDZwAwZAIwLlVlgH2ZQaXR
+    ackXzcTuGE7Zz7l+vNkt3/tU/DLgRY3zz7Jp0lCxDs6fAYh8smMKAjBfo5/SOFem
+    1aCFpsD9nnk9Mvlxmbmtez3AEOqHUSFxwAeTd12ocAgqLMJcOr8nPQw=
+    -----END CERTIFICATE-----
