@@ -1,0 +1,13 @@
+---
+# HOMELAB-104: LoadBalancer addresses for homelab-prod. No serviceSelector: this is the
+# cluster's only pool, so every Service of type LoadBalancer draws from it.
+# 240-250 sits inside UniFi's BGP import filter (192.168.50.240/28, /32s only) and is
+# outside VLAN 50's DHCP range. 251-255 stay free.
+apiVersion: cilium.io/v2
+kind: CiliumLoadBalancerIPPool
+metadata:
+  name: homelab-prod
+spec:
+  blocks:
+    - start: 192.168.50.240
+      stop: 192.168.50.250

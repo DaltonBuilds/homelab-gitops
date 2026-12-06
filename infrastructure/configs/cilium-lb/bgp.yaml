@@ -1,0 +1,59 @@
+---
+# HOMELAB-42/104: every homelab-prod node (AS 65001) peers with the UniFi gateway
+# (AS 65000) on VLAN 50 and announces LoadBalancer IPs as /32s. UniFi's side is
+# homelab-infra unifi/bgp.conf. UniFi is the nodes' gateway too, so traffic is symmetric.
+# VyOS isn't used: peering across VLAN 40 to it would loop through UniFi's /28 route.
+apiVersion: cilium.io/v2
+kind: CiliumBGPClusterConfig
+metadata:
+  name: homelab-prod
+spec:
+  # No nodeSelector: all four nodes, matching the four UniFi neighbors.
+  bgpInstances:
+    - name: homelab-prod
+      localASN: 65001
+      peers:
+        - name: unifi-gateway
+          peerAddress: 192.168.50.1
+          peerASN: 65000
+          peerConfigRef:
+            name: unifi-gateway
+---
+apiVersion: cilium.io/v2
+kind: CiliumBGPPeerConfig
+metadata:
+  name: unifi-gateway
+spec:
+  # Same timers as UniFi's side: a dead node's routes go within 30 s.
+  timers:
+    keepAliveTimeSeconds: 10
+    holdTimeSeconds: 30
+  # UniFi keeps this node's routes while its Cilium agent restarts.
+  gracefulRestart:
+    enabled: true
+    restartTimeSeconds: 120
+  families:
+    - afi: ipv4
+      safi: unicast
+      advertisements:
+        matchLabels:
+          advertise: homelab-prod-lb
+---
+apiVersion: cilium.io/v2
+kind: CiliumBGPAdvertisement
+metadata:
+  name: homelab-prod-lb
+  labels:
+    advertise: homelab-prod-lb
+spec:
+  advertisements:
+    - advertisementType: Service
+      service:
+        addresses:
+          - LoadBalancerIP
+      # Every LoadBalancer Service. An empty selector matches nothing, so match on a
+      # label no Service carries.
+      selector:
+        matchExpressions:
+          - key: homelab.internal/no-bgp
+            operator: DoesNotExist
