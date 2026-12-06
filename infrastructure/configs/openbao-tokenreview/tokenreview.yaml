@@ -1,0 +1,36 @@
+---
+# HOMELAB-107 (Phase 2.2): OpenBao's auth/k8s-homelab-prod backend validates ServiceAccount
+# JWTs by calling the TokenReview API with this account's token. system:auth-delegator allows
+# TokenReview and SubjectAccessReview and nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: openbao-tokenreview
+  namespace: kube-system
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: openbao-tokenreview
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:auth-delegator
+subjects:
+  - kind: ServiceAccount
+    name: openbao-tokenreview
+    namespace: kube-system
+---
+# A long-lived token for the reviewer. OpenBao runs outside the cluster, so it can't use a
+# projected token. The Secret has no data in Git: the token controller fills it in.
+# homelab-infra openbao/k8s-auth.sh apply copies it into OpenBao. To rotate it, delete
+# the Secret (Flux recreates it) and run apply again.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: openbao-tokenreview
+  namespace: kube-system
+  annotations:
+    kubernetes.io/service-account.name: openbao-tokenreview
+type: kubernetes.io/service-account-token
