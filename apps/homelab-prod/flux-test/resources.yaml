@@ -1,0 +1,16 @@
+---
+# HOMELAB-102 acceptance test: proves a merge to main reconciles. Removed (and pruned) afterwards.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: flux-test
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: reconcile-test
+  namespace: flux-test
+data:
+  purpose: "HOMELAB-102: a change merged to main reaches the cluster"
