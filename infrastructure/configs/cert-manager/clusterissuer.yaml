@@ -1,0 +1,33 @@
+---
+# HOMELAB-111 (Phase 2.4): TLS certificates for homelab-prod from OpenBao's intermediate
+# (pki_int, homelab-intermediate-2026), chaining to the offline homelab root. Internal only:
+# nothing here is publicly trusted, and there is no Let's Encrypt issuer (deferred, 2.4c).
+#
+# It signs with PKI role homelab-prod-ingress (homelab-infra pki/openbao-pki.sh):
+# *.prod.homelab.internal and its subdomains, ECDSA P-256 keys, server auth, at most 7 days,
+# not stored. A Certificate must set privateKey.algorithm: ECDSA (size 256), because
+# cert-manager defaults to RSA; one for any other name is refused.
+#
+# The name is part of the login: cert-manager requests the token with audience
+# vault://openbao-internal, which OpenBao's cert-manager role on auth/k8s-homelab-prod
+# requires (homelab-infra openbao/k8s-auth.sh). Don't rename it.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: openbao-internal
+spec:
+  vault:
+    # All three OpenBao nodes (UniFi DNS); a standby forwards to the active node.
+    server: https://vault.homelab.internal:8200
+    path: pki_int/sign/homelab-prod-ingress
+    # The homelab root CA (public), base64 of homelab-infra pki/homelab-root-ca.crt
+    # (CN=Homelab Root CA, valid to 2036-11-09; SHA-256 2A:2B:A6:2F:A1:C5:95:70:FD:17:55:AB:
+    # A9:37:88:62:EB:8F:BB:A3:68:7B:00:15:3D:19:ED:2B:BE:00:5C:B8). It verifies OpenBao's
+    # listener. homelab-infra openbao/cert-manager-check.sh checks that the copies match.
+    caBundle: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUIxVENDQVZ5Z0F3SUJBZ0lSQUp0Y0I5Vlh3UXhNczJ2bCsramFLaDh3Q2dZSUtvWkl6ajBFQXdNd0dqRVkKTUJZR0ExVUVBd3dQU0c5dFpXeGhZaUJTYjI5MElFTkJNQjRYRFRJMk1URXdPVEF5TXpVeE5Gb1hEVE0yTVRFdwpPVEF5TXpVeE5Gb3dHakVZTUJZR0ExVUVBd3dQU0c5dFpXeGhZaUJTYjI5MElFTkJNSFl3RUFZSEtvWkl6ajBDCkFRWUZLNEVFQUNJRFlnQUVUQTJXbWEwUFlhOVA2MVhvTC91VXJHMlc0OGhxb05wZ2hmUmRlMFBjMWxRUVZQRVcKdjZ6ejA1RnM5VHZHMHBPTUxNMklrOXlxalF3SVlpckxwL21qaDVwV1MvYWRCOWFldnhUZm05Yk9zeDNqTzlxTgpjbmcreE9EZmE1dWdacVFGbzJZd1pEQVNCZ05WSFJNQkFmOEVDREFHQVFIL0FnRUJNQTRHQTFVZER3RUIvd1FFCkF3SUJCakFkQmdOVkhRNEVGZ1FVS205WGw3eWFTZHh1SFpvSHJ4czFVOWVBQnVvd0h3WURWUjBqQkJnd0ZvQVUKS205WGw3eWFTZHh1SFpvSHJ4czFVOWVBQnVvd0NnWUlLb1pJemowRUF3TURad0F3WkFJd0xsVmxnSDJaUWFYUgphY2tYemNUdUdFN1p6N2wrdk5rdDMvdFUvRExnUlkzeno3SnAwbEN4RHM2ZkFZaDhzbU1LQWpCZm81L1NPRmVtCjFhQ0Zwc0Q5bm5rOU12bHhtYm10ZXozQUVPcUhVU0Z4d0FlVGQxMm9jQWdxTE1KY09yOG5QUXc9Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K
+    auth:
+      kubernetes:
+        mountPath: /v1/auth/k8s-homelab-prod
+        role: cert-manager
+        serviceAccountRef:
+          name: cert-manager

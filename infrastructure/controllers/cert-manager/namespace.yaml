@@ -1,0 +1,7 @@
+---
+# HOMELAB-111 (Phase 2.4): cert-manager. Its pods meet the cluster default Pod Security level
+# (restricted, from RKE2's CIS profile), so the namespace needs no pod-security label.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cert-manager

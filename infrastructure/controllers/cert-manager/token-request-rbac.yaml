@@ -1,0 +1,28 @@
+---
+# ClusterIssuer/openbao-internal logs in to OpenBao with a token for cert-manager/cert-manager
+# (audience vault://openbao-internal), which the controller requests from the TokenRequest
+# API. This grants that one ServiceAccount's token and nothing else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cert-manager-token-request
+  namespace: cert-manager
+rules:
+  - apiGroups: [""]
+    resources: ["serviceaccounts/token"]
+    resourceNames: ["cert-manager"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cert-manager-token-request
+  namespace: cert-manager
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cert-manager-token-request
+subjects:
+  - kind: ServiceAccount
+    name: cert-manager
+    namespace: cert-manager

@@ -95,6 +95,52 @@ Check: `kubectl -n <ns> get externalsecret` shows `SecretSynced`. A path outside
 `SecretSyncedError` with OpenBao's `permission denied`. homelab-infra `openbao/eso-check.sh`
 tests the whole path end to end.
 
+## Certificates
+
+cert-manager (`infrastructure/controllers/cert-manager`, HOMELAB-111) issues TLS certificates
+from OpenBao's intermediate CA, which chains to the offline homelab root. Workstations and nodes
+already trust that root; nothing outside the homelab does. There is no public issuer.
+
+- **One issuer:** `ClusterIssuer/openbao-internal` (`infrastructure/configs/cert-manager`). It
+  logs in to `auth/k8s-homelab-prod` as role `cert-manager` and may only sign with PKI role
+  `homelab-prod-ingress`.
+- **Names:** subdomains of `prod.homelab.internal`, including the wildcard
+  `*.prod.homelab.internal`. Anything else is refused, `vault*.homelab.internal` included.
+- **Keys must be ECDSA P-256.** cert-manager defaults to RSA, which the role refuses, so set
+  `privateKey.algorithm: ECDSA` (on a Gateway, the annotation
+  `cert-manager.io/private-key-algorithm: ECDSA`).
+- **Lifetime:** at most 7 days, whatever the Certificate asks for. cert-manager renews at two
+  thirds, so OpenBao can be down for about 2 days before anything expires. OpenBao doesn't
+  store these certificates: expiry is the revocation.
+- **Trust:** `tls.crt` carries the leaf and the intermediate. Clients need the homelab root
+  (homelab-infra `pki/homelab-root-ca.crt`).
+
+```yaml
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: miniflux-tls
+  namespace: miniflux
+spec:
+  secretName: miniflux-tls
+  dnsNames:
+    - miniflux.prod.homelab.internal
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: openbao-internal
+```
+
+Check: `kubectl -n <ns> get certificate` shows `Ready`. When it doesn't,
+`kubectl -n <ns> describe certificaterequest` shows OpenBao's reason, for example
+`... not allowed by this role`. homelab-infra `openbao/cert-manager-check.sh` tests issuance,
+renewal and refusals end to end.
+
 ## Tools
 
 ```bash
