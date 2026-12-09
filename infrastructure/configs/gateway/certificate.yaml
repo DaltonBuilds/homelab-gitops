@@ -1,0 +1,22 @@
+---
+# The Gateway's certificate, *.prod.homelab.internal, from ClusterIssuer/openbao-internal.
+# PKI role homelab-prod-ingress allows the wildcard, ECDSA P-256 only, at most 7 days;
+# cert-manager renews at two thirds. The Secret stays in this namespace: apps don't
+# reference it, they attach an HTTPRoute to the Gateway instead.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: prod-wildcard
+  namespace: gateway
+spec:
+  secretName: prod-wildcard-tls
+  dnsNames:
+    - "*.prod.homelab.internal"
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: openbao-internal

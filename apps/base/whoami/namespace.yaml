@@ -1,0 +1,9 @@
+---
+# HOMELAB-113: the Gateway's test app. https://whoami.prod.homelab.internal echoes the
+# request it received. The label lets this namespace attach routes to Gateway gateway/prod.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: whoami
+  labels:
+    homelab.internal/gateway: prod

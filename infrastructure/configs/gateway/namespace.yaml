@@ -1,0 +1,7 @@
+---
+# HOMELAB-113 (Phase 2.6): homelab-prod's one Gateway, its wildcard certificate and the
+# HTTP -> HTTPS redirect. No pods run here: Cilium's Envoy in each agent serves the Gateway.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gateway
