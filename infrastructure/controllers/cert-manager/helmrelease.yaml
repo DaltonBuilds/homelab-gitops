@@ -1,0 +1,40 @@
+---
+# HOMELAB-111 (Phase 2.4): cert-manager. Certificates come from OpenBao's pki_int through
+# ClusterIssuer/openbao-internal (infrastructure/configs/cert-manager). The chart ships its
+# CRDs as templates (crds.enabled), so upgrades update them too; crds.keep leaves them, and
+# every Certificate, in place if the release is ever uninstalled.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: cert-manager
+  namespace: cert-manager
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: cert-manager
+      version: v1.21.3
+      sourceRef:
+        kind: HelmRepository
+        name: jetstack
+        namespace: flux-system
+      interval: 12h
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    crds:
+      enabled: true
+      keep: true
+    # Leader-election leases in cert-manager's own namespace, not kube-system.
+    global:
+      leaderElection:
+        namespace: cert-manager
+    # OpenBao's cert-manager role (auth/k8s-homelab-prod, HOMELAB-107) is bound to exactly
+    # this ServiceAccount; don't rename it. The controller requests its own token for the
+    # login: see token-request-rbac.yaml.
+    serviceAccount:
+      name: cert-manager
