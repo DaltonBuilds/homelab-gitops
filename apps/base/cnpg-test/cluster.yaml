@@ -1,0 +1,35 @@
+---
+# The pattern for an app's database: see the README's Postgres section.
+# postInitApplicationSQL gives the restore check rows to compare; an app doesn't need it.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgres
+  namespace: cnpg-test
+spec:
+  instances: 1
+  imageCatalogRef:
+    apiGroup: postgresql.cnpg.io
+    kind: ClusterImageCatalog
+    name: postgresql
+    major: 18
+  # One instance on NFS: its volume isn't tied to a node, so the pod reschedules anywhere.
+  # A PodDisruptionBudget on a single instance would block every node drain.
+  enablePDB: false
+  storage:
+    storageClass: nfs-csi
+    size: 1Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  bootstrap:
+    initdb:
+      database: app
+      owner: app
+      postInitApplicationSQL:
+        - CREATE TABLE canary (id integer PRIMARY KEY, note text NOT NULL)
+        - INSERT INTO canary SELECT g, md5(g::text) FROM generate_series(1, 1000) g
+        - ALTER TABLE canary OWNER TO app

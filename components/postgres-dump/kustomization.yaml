@@ -1,0 +1,9 @@
+---
+# HOMELAB-115 (Phase 2.8): nightly logical backups for the CNPG Cluster named "postgres" in
+# the namespace that includes this component. Interim, until Barman Cloud to Garage.
+# See the README's Postgres section.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - pvc.yaml
+  - cronjob.yaml

@@ -1,0 +1,8 @@
+---
+# HOMELAB-115 (Phase 2.8): the CloudNativePG operator. Its pods, and the Postgres pods it
+# creates in app namespaces, meet the cluster default Pod Security level (restricted), so no
+# namespace needs a pod-security label.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cnpg-system
