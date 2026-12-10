@@ -1,0 +1,46 @@
+---
+# The single entry point for homelab-prod apps. Cilium serves it through a LoadBalancer
+# Service, cilium-gateway-prod, on 192.168.50.240: UniFi DNS points *.prod.homelab.internal
+# there (HOMELAB-105), and pool homelab-prod-gateway (cilium-lb) holds that one address for
+# this Gateway alone. BGP announces it to UniFi like any LoadBalancer IP.
+#
+# An app attaches an HTTPRoute to listener https from a namespace labelled
+# homelab.internal/gateway: prod (apps/base/whoami is the example). Plain HTTP only redirects.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: prod
+  namespace: gateway
+spec:
+  gatewayClassName: cilium
+  addresses:
+    - type: IPAddress
+      value: 192.168.50.240
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: "*.prod.homelab.internal"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: prod-wildcard-tls
+      allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              homelab.internal/gateway: prod
+    # Only the redirect below attaches here.
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: "*.prod.homelab.internal"
+      allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
+        namespaces:
+          from: Same

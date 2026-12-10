@@ -141,6 +141,60 @@ Check: `kubectl -n <ns> get certificate` shows `Ready`. When it doesn't,
 `... not allowed by this role`. homelab-infra `openbao/cert-manager-check.sh` tests issuance,
 renewal and refusals end to end.
 
+## Gateway
+
+Apps are reached through one Cilium Gateway, `gateway/prod` (`infrastructure/configs/gateway`,
+HOMELAB-113), at `https://<app>.prod.homelab.internal`.
+
+- **Address:** `192.168.50.240`, held for the Gateway alone by pool `homelab-prod-gateway`
+  (`infrastructure/configs/cilium-lb`). UniFi DNS points `*.prod.homelab.internal` there, and
+  BGP announces it to UniFi. Over Tailscale it is reachable on 80/443 (homelab-infra
+  `tailscale/policy.hujson`, `prod-lb`).
+- **TLS:** the Gateway terminates it with `Certificate/prod-wildcard` (`*.prod.homelab.internal`,
+  from `openbao-internal`). Apps serve plain HTTP inside the cluster and never reference that
+  Secret. A name with two labels under `prod.` (`a.b.prod.homelab.internal`) isn't covered.
+- **HTTP:** port 80 only answers with a 301 to HTTPS.
+- **Routes:** only from namespaces labelled `homelab.internal/gateway: prod`, only `HTTPRoute`,
+  only on listener `https`.
+- **CRDs:** Gateway API v1.6.3, standard channel (`infrastructure/controllers/gateway-api`), the
+  release Cilium 1.20 is built against. Move the pin only together with Cilium
+  (homelab-infra `rke2_version`). Cilium's Gateway API support is on in homelab-infra's `rke2`
+  role.
+
+`apps/base/whoami` is the pattern for an app:
+
+```yaml
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: whoami
+  labels:
+    homelab.internal/gateway: prod
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: whoami
+  namespace: whoami
+spec:
+  parentRefs:
+    - name: prod
+      namespace: gateway
+      sectionName: https
+  hostnames:
+    - whoami.prod.homelab.internal
+  rules:
+    - backendRefs:
+        - name: whoami
+          port: 80
+```
+
+Check: `kubectl -n gateway get gateway prod` shows the address and `PROGRAMMED True`;
+`kubectl -n <ns> get httproute <name> -o yaml` shows `Accepted` and `ResolvedRefs` under
+`status.parents`. Then `curl https://whoami.prod.homelab.internal` (with the homelab root
+trusted) and `curl -I http://whoami.prod.homelab.internal` (a 301).
+
 ## Tools
 
 ```bash

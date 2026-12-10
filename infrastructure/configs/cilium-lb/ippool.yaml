@@ -2,7 +2,7 @@
 # HOMELAB-104: LoadBalancer addresses for homelab-prod. No serviceSelector: this is the
 # general pool, so every Service of type LoadBalancer draws from it.
 # 192.168.50.240 is reserved for the Gateway (2.6): UniFi DNS points
-# *.prod.homelab.internal at it (HOMELAB-105), and 2.6 adds a one-address pool for it.
+# *.prod.homelab.internal at it (HOMELAB-105); pool homelab-prod-gateway holds it (2.6).
 # 240-250 sits inside UniFi's BGP import filter (192.168.50.240/28, /32s only) and is
 # outside VLAN 50's DHCP range. 251-255 stay free.
 apiVersion: cilium.io/v2
