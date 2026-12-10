@@ -1,0 +1,19 @@
+---
+# HOMELAB-113 (Phase 2.6): Gateway API CRDs, standard channel, v1.6.3: the release Cilium
+# 1.20.4 is built against (its go.mod) and the one its docs require. The commit is tag
+# v1.6.3's; a tag can move, a commit can't. Change it only together with Cilium (homelab-infra
+# rke2_version), after reading Cilium's upgrade notes for Gateway API.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: gateway-api
+  namespace: flux-system
+spec:
+  interval: 12h
+  url: https://github.com/kubernetes-sigs/gateway-api
+  ref:
+    commit: c0836133e24073fcdcdbb1713aba3cc73a89d0b5   # v1.6.3
+  # Only the standard-channel CRDs.
+  ignore: |
+    /*
+    !/config/crd/standard/
