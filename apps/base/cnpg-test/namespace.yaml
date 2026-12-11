@@ -1,0 +1,7 @@
+---
+# HOMELAB-115 (Phase 2.8): a standing test of CloudNativePG and of the postgres-dump backups.
+# No app uses it; scripts/postgres-restore-check.sh restores its dumps.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cnpg-test

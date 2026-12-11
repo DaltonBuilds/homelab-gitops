@@ -1,0 +1,94 @@
+---
+# pg_dump of the app database, in custom format, to the postgres-dumps volume as
+# <dbname>-<UTC timestamp>.dump. It logs in as the app's owner role (Secret postgres-app,
+# written by CNPG) over TLS, verifying the server against the Cluster's own CA (Secret
+# postgres-ca). A dump is written as .partial and renamed once pg_restore can read its table
+# of contents, so a *.dump file is always complete. Dumps older than KEEP_DAYS are deleted.
+# The image is the one in ClusterImageCatalog/postgresql, so pg_dump matches the server.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-dump
+spec:
+  schedule: "17 2 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 26
+            runAsGroup: 26
+            fsGroup: 26
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: pg-dump
+              image: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie@sha256:1c9eaa2c2ac01df8deb789cd992f50d5814fa5b47e97e9ee83849638bd62c93f
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              env:
+                - name: KEEP_DAYS
+                  value: "14"
+                - name: PGHOST
+                  value: postgres-rw
+                - name: PGSSLMODE
+                  value: verify-full
+                - name: PGSSLROOTCERT
+                  value: /etc/postgres-ca/ca.crt
+                - name: PGDATABASE
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-app
+                      key: dbname
+                - name: PGUSER
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-app
+                      key: username
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-app
+                      key: password
+              command: ["/bin/bash", "-euo", "pipefail", "-c"]
+              args:
+                - |
+                  out="/dumps/${PGDATABASE}-$(date -u +%Y%m%dT%H%M%SZ).dump"
+                  pg_dump --format=custom --file="$out.partial"
+                  pg_restore --list "$out.partial" >/dev/null
+                  mv "$out.partial" "$out"
+                  echo "wrote $out ($(du -h "$out" | cut -f1))"
+                  find /dumps -maxdepth 1 -name '*.partial' -mmin +60 -print -delete
+                  find /dumps -maxdepth 1 -name '*.dump' -mtime "+$KEEP_DAYS" -print -delete
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 512Mi
+              volumeMounts:
+                - name: dumps
+                  mountPath: /dumps
+                - name: postgres-ca
+                  mountPath: /etc/postgres-ca
+                  readOnly: true
+          volumes:
+            - name: dumps
+              persistentVolumeClaim:
+                claimName: postgres-dumps
+            - name: postgres-ca
+              secret:
+                secretName: postgres-ca
+                items:
+                  - key: ca.crt
+                    path: ca.crt

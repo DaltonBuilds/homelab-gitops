@@ -1,0 +1,15 @@
+---
+# Dumps land on nfs-01 (tank/homelab-prod), whose ZFS snapshots (every 6 h, kept 28 days)
+# hold them beyond the CronJob's own retention. ReadWriteMany so a restore Job can read them
+# on any node while the CronJob writes. NFS doesn't enforce the size.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-dumps
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: nfs-csi
+  resources:
+    requests:
+      storage: 5Gi

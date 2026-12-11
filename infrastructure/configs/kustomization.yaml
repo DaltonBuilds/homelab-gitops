@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - cert-manager
   - cilium-lb
+  - cloudnative-pg
   - external-secrets
   - gateway
   - nfs-csi
