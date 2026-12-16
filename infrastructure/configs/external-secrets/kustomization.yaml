@@ -1,6 +1,17 @@
 ---
+# No kustomize namespace here: kustomize doesn't know the ClusterSecretStore is
+# cluster-scoped and would give it one. The patch places the root CA instead.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - homelab-root-ca.yaml
   - clustersecretstore.yaml
+components:
+  - ../../../components/homelab-root-ca
+patches:
+  - target:
+      kind: ConfigMap
+      name: homelab-root-ca
+    patch: |
+      - op: add
+        path: /metadata/namespace
+        value: external-secrets

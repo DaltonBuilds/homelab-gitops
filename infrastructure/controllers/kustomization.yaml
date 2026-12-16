@@ -7,3 +7,4 @@ resources:
   - csi-driver-nfs
   - external-secrets
   - gateway-api
+  - plugin-barman-cloud

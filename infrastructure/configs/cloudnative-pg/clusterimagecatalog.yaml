@@ -3,8 +3,7 @@
 # major version through imageCatalogRef, never an image, so a minor update is one change
 # here and the operator rolls every Cluster on that major.
 # "standard" images carry pgvector, pgaudit and the common extensions; there is no
-# barman-cloud in them, which arrives as a CNPG-I plugin with Garage.
-# components/postgres-dump runs the same image for pg_dump; keep the two in step.
+# barman-cloud in them: backups run in the Barman Cloud plugin's sidecar (HOMELAB-130).
 apiVersion: postgresql.cnpg.io/v1
 kind: ClusterImageCatalog
 metadata:

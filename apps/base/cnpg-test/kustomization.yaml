@@ -6,4 +6,4 @@ resources:
   - namespace.yaml
   - cluster.yaml
 components:
-  - ../../../components/postgres-dump
+  - ../../../components/postgres-backup

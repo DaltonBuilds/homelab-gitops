@@ -1,0 +1,46 @@
+---
+# HOMELAB-130 (Phase 2.8b): the Barman Cloud CNPG-I plugin, which archives WAL and takes base
+# backups of CNPG Clusters to an object store (Garage). Chart 0.9.0 = plugin v0.16.0, for
+# CloudNativePG 1.26 and later. It replaces the in-tree barmanObjectStore, which is
+# deprecated. The chart installs the ObjectStore CRD as a template (crds.create), so upgrades
+# update it too.
+#
+# It must run in the operator's namespace: the operator finds plugins by the labelled Service
+# barman-cloud there, and talks to it over mTLS. The chart's own self-signed Issuer signs
+# those two certificates, in cnpg-system only; they never touch OpenBao.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: plugin-barman-cloud
+  namespace: cnpg-system
+spec:
+  interval: 1h
+  dependsOn:
+    - name: cert-manager
+      namespace: cert-manager
+    - name: cloudnative-pg
+      namespace: cnpg-system
+  chart:
+    spec:
+      chart: plugin-barman-cloud
+      version: 0.9.0
+      sourceRef:
+        kind: HelmRepository
+        name: cnpg
+        namespace: flux-system
+      interval: 12h
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    crds:
+      create: true
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
