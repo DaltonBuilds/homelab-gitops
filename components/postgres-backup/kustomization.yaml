@@ -1,0 +1,29 @@
+---
+# HOMELAB-130 (Phase 2.8b): backups for the CNPG Cluster named "postgres" in the namespace
+# that includes this component: WAL archiving and nightly base backups to Garage through the
+# Barman Cloud plugin. The Cluster itself turns archiving on (spec.plugins, see the README's
+# Postgres section); this component brings the ObjectStore, its credentials and the schedule.
+#
+# The app's kustomization must include exactly one Namespace: its name becomes the
+# namespace's prefix in the bucket, so two apps never share a path.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - externalsecret.yaml
+  - objectstore.yaml
+  - scheduledbackup.yaml
+components:
+  - ../homelab-root-ca
+replacements:
+  - source:
+      kind: Namespace
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: ObjectStore
+          name: garage
+        fieldPaths:
+          - spec.configuration.destinationPath
+        options:
+          delimiter: /
+          index: 3

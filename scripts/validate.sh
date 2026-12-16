@@ -2,7 +2,8 @@
 # Validate the repository the way Flux sees it, without a cluster:
 #   1. yamllint (house style; skips the generated flux-system/ files)
 #   2. kubeconform on every manifest under clusters/
-#   3. kustomize build of every kustomization.yaml, piped to kubeconform
+#   3. kustomize build of every kustomization.yaml, piped to kubeconform. Components are
+#      skipped: they build only inside the kustomizations that include them, which are checked.
 # Kubernetes kinds use kubeconform's default schemas; Flux kinds use the CRD schemas from the
 # same Flux release as mise.toml. Kinds from charts installed later have no schema yet and are
 # skipped (-ignore-missing-schemas); add their schemas here when they matter.
@@ -28,6 +29,10 @@ find clusters -type f -name '*.yaml' ! -name kustomization.yaml -print0 \
 echo "== kustomize builds"
 while IFS= read -r -d '' file; do
   dir="$(dirname "$file")"
+  if grep -q '^kind: Component$' "$file"; then
+    echo "-- $dir (component; checked where it is included)"
+    continue
+  fi
   echo "-- $dir"
   kubectl kustomize "$dir" | kubeconform "${kubeconform_args[@]}" -
 done < <(find . -type f -name kustomization.yaml -not -path './.git/*' -print0)

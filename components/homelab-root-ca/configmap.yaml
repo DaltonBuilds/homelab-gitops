@@ -1,13 +1,16 @@
 ---
-# The homelab root CA (public), so ESO can verify OpenBao's listener certificates. Copied from
-# homelab-infra pki/homelab-root-ca.crt (CN=Homelab Root CA, valid to 2036-11-09; SHA-256
+# The homelab root CA (public), for anything in the cluster that talks to a homelab TLS
+# endpoint: ESO to OpenBao (infrastructure/configs/external-secrets) and the Barman Cloud
+# plugin to Garage (components/postgres-backup). The one copy in this repository; the
+# ClusterIssuer's caBundle is the same certificate, base64. Copied from homelab-infra
+# pki/homelab-root-ca.crt (CN=Homelab Root CA, valid to 2036-11-09; SHA-256
 # 2A:2B:A6:2F:A1:C5:95:70:FD:17:55:AB:A9:37:88:62:EB:8F:BB:A3:68:7B:00:15:3D:19:ED:2B:BE:00:5C:B8).
-# homelab-infra openbao/eso-check.sh checks that the two copies match.
+# homelab-infra openbao/eso-check.sh checks that ESO's copy matches.
+# No namespace: it lands in the namespace of the kustomization that includes it.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: homelab-root-ca
-  namespace: external-secrets
 data:
   ca.crt: |
     -----BEGIN CERTIFICATE-----

@@ -19,6 +19,15 @@ spec:
   storage:
     storageClass: nfs-csi
     size: 1Gi
+  # WAL archiving and base backups to Garage (components/postgres-backup). serverName is the
+  # folder under s3://cnpg-homelab-prod/cnpg-test/; a Cluster restored from it archives to
+  # a new one (see the README's Postgres section).
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: garage
+        serverName: postgres
   resources:
     requests:
       cpu: 100m

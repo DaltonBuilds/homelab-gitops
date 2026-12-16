@@ -1,0 +1,6 @@
+---
+# The HelmRepository is cnpg's (../cloudnative-pg), and so is the namespace.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - helmrelease.yaml

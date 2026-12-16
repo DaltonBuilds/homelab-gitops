@@ -1,0 +1,52 @@
+---
+# Where the namespace's Cluster archives WAL and base backups: Garage on garage-01,
+# s3://cnpg-homelab-prod/<namespace>/<serverName>/{wals,base}. The namespace part of the path
+# is filled in by this component's kustomization; serverName is the Cluster's plugin
+# parameter (see the README's Postgres section).
+#
+# Garage speaks path-style only, which boto3 uses by itself for a custom endpoint, and
+# checks SigV4 against region "garage". The checksum settings keep boto3 from sending the
+# newer default CRC checksums, as the plugin's docs advise for S3-compatible stores.
+# Garage compresses blocks too (zstd level 1); zstd here also shrinks what goes off-site
+# later.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: garage
+spec:
+  # A recovery window: any point in the last 14 days can be restored. Older base backups
+  # and the WAL they need are deleted.
+  retentionPolicy: 14d
+  configuration:
+    destinationPath: s3://cnpg-homelab-prod/NAMESPACE
+    endpointURL: https://garage.homelab.internal
+    endpointCA:
+      name: postgres-backup-s3
+      key: ca.crt
+    s3Credentials:
+      accessKeyId:
+        name: postgres-backup-s3
+        key: ACCESS_KEY_ID
+      secretAccessKey:
+        name: postgres-backup-s3
+        key: ACCESS_SECRET_KEY
+      region:
+        name: postgres-backup-s3
+        key: REGION
+    wal:
+      compression: zstd
+      maxParallel: 2
+    data:
+      compression: zstd
+  instanceSidecarConfiguration:
+    env:
+      - name: AWS_REQUEST_CHECKSUM_CALCULATION
+        value: when_required
+      - name: AWS_RESPONSE_CHECKSUM_VALIDATION
+        value: when_required
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 512Mi

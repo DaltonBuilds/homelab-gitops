@@ -1,0 +1,18 @@
+---
+# A base backup every night at 02:17 UTC, and one as soon as the Cluster exists (immediate),
+# so WAL archiving has a base to replay from from the start. The schedule has six fields,
+# seconds first. Backup objects are owned by this ScheduledBackup; the ObjectStore's
+# retentionPolicy deletes the old ones in Garage.
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: postgres-nightly
+spec:
+  schedule: "0 17 2 * * *"
+  immediate: true
+  backupOwnerReference: self
+  cluster:
+    name: postgres
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
