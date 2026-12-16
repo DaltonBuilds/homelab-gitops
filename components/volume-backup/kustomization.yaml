@@ -1,0 +1,47 @@
+---
+# HOMELAB-132 (Phase 2.18): nightly restic backups of the namespace's PVC "data" to Garage,
+# and a declarative restore: delete the namespace, let Flux recreate it, and the PVC comes
+# back with the latest backup. See the README's volume backups section for the recipe.
+#
+# The app's kustomization must include exactly one Namespace and a PVC named "data" whose
+# dataSourceRef is ReplicationDestination "data". The namespace names the restic repository
+# and its password's path in OpenBao; the PVC's size becomes the restore's capacity.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - externalsecret.yaml
+  - replicationsource.yaml
+  - replicationdestination.yaml
+components:
+  - ../homelab-root-ca
+replacements:
+  - source:
+      kind: Namespace
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: ExternalSecret
+          name: volsync-restic
+        fieldPaths:
+          - spec.target.template.data.RESTIC_REPOSITORY
+        options:
+          delimiter: /
+          index: 4
+      - select:
+          kind: ExternalSecret
+          name: volsync-restic
+        fieldPaths:
+          - spec.data.[secretKey=restic_password].remoteRef.key
+        options:
+          delimiter: /
+          index: 3
+  - source:
+      kind: PersistentVolumeClaim
+      name: data
+      fieldPath: spec.resources.requests.storage
+    targets:
+      - select:
+          kind: ReplicationDestination
+          name: data
+        fieldPaths:
+          - spec.restic.capacity

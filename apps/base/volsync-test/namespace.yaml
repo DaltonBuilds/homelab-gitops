@@ -1,0 +1,8 @@
+---
+# HOMELAB-132 (Phase 2.18): a standing test of VolSync's backups and restores
+# (components/volume-backup). No app uses it; scripts/volume-restore-check.sh deletes this
+# namespace and checks that Flux brings the volume back with its data.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: volsync-test

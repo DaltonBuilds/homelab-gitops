@@ -1,0 +1,21 @@
+---
+# The pattern for an app's backed-up volume: named "data", filled from ReplicationDestination
+# "data" when it's created (components/volume-backup). dataSourceRef is immutable: a PVC
+# that exists without it has to be recreated to gain it (see the README's volume backups
+# section).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data
+  namespace: volsync-test
+spec:
+  storageClassName: nfs-csi
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  dataSourceRef:
+    apiGroup: volsync.backube
+    kind: ReplicationDestination
+    name: data

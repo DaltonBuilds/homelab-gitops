@@ -8,3 +8,4 @@ resources:
   - external-secrets
   - gateway-api
   - plugin-barman-cloud
+  - volsync

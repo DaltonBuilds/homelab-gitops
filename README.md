@@ -32,7 +32,7 @@ infrastructure/
 apps/
   base/<app>/           # shared manifests per app
   homelab-prod/         # the apps homelab-prod runs, with its patches
-components/             # kustomize Components an app includes (postgres-backup, homelab-root-ca)
+components/             # kustomize Components an app includes (postgres-backup, volume-backup, homelab-root-ca)
 ```
 
 Flux applies `infra-controllers`, then `infra-configs`, then `apps` (`dependsOn`, with `wait: true`),
@@ -357,6 +357,143 @@ A namespace deleted by accident comes back through Flux with the Cluster as Git 
 empty from `initdb`, or stale from an earlier restore's source. Either way its archiving fails,
 because the folder it archives to already holds WAL, and the backups stay untouched. Stop the
 app and follow the steps above from step 1.
+
+## Volume backups
+
+An app's files on a PVC back up with VolSync and restic to Garage on garage-01
+(`infrastructure/controllers/volsync`, HOMELAB-132, ADR-015), and come back on their own: a
+recreated PVC fills itself from the newest backup. Delete a namespace, let Flux recreate it,
+and the app returns with its data. Databases don't go here; they're CNPG's (see
+[Postgres](#postgres)). Velero, for whole-cluster recovery, comes later (Phase 4.14).
+
+- **Backups** run nightly at 01:37 UTC, restic over the live volume (`copyMethod: Direct`).
+  restic deduplicates, so a night uploads only what changed. A backup of a volume that is
+  written meanwhile isn't a point-in-time copy; an empty volume isn't backed up at all.
+- **Retention:** 7 daily, 4 weekly and 3 monthly snapshots; a weekly `restic prune` frees
+  space. garage-01's ZFS snapshots on pve-07 (every 6 h, 14 days) cover objects deleted
+  through S3.
+- **Layout:** one restic repository per app at `s3://volsync-homelab-prod/<namespace>/data`.
+  The namespace comes from `components/volume-backup`.
+- **Credentials:** one Garage key for all of homelab-prod's volumes, its secret at
+  `secret/k8s/homelab-prod/garage/volsync`. Each app has its own restic password at
+  `secret/k8s/homelab-prod/volsync/<namespace>` (field `restic_password`); it encrypts the
+  repository, so **losing it loses the app's backups**. OpenBao's Raft snapshots
+  (homelab-infra, nfs-01) keep it. ESO puts both, with the repository URL, in Secret
+  `volsync-restic` in the app's namespace.
+- **Restores** use VolSync's volume populator: the PVC's `dataSourceRef` is
+  `ReplicationDestination/data`, which restores once, when it is created. It restores into a
+  temporary volume, snapshots it with nfs-csi (`VolumeSnapshotClass/nfs-csi`, a tar.gz on
+  nfs-01) and creates the PVC from that snapshot. The snapshot stays as long as the
+  ReplicationDestination: one extra, compressed copy of the volume on nfs-01.
+- **Scratch space:** restic's caches and the temporary volumes use StorageClass
+  `nfs-csi-scratch` (`onDelete: delete`), so they don't pile up as `archived-*` directories.
+- **Movers run unprivileged**, as the app's user, and meet Pod Security "restricted": no
+  namespace label or `volsync.backube/privileged-movers` annotation. The component defaults to
+  65534:65534. A mover can only read files its user can read.
+- Backups are on-premises only until the off-site copy (1.11c/d) exists: pve-07 holds them,
+  pve-01 (nfs-01) holds the data.
+
+### Adding backups to an app's volume
+
+1. Seed the app's restic password once, from a plain terminal with the root token, in
+   homelab-infra, before the app's first sync:
+
+   ```bash
+   openbao/kv-seed-random.sh k8s/homelab-prod/volsync/<namespace> restic_password
+   ```
+
+2. Name the app's volume `data` and give it the ReplicationDestination as its data source.
+   The component copies `storage` into the restore's capacity.
+
+   ```yaml
+   ---
+   apiVersion: v1
+   kind: PersistentVolumeClaim
+   metadata:
+     name: data
+     namespace: forgejo
+   spec:
+     storageClassName: nfs-csi
+     accessModes:
+       - ReadWriteOnce
+     resources:
+       requests:
+         storage: 10Gi
+     dataSourceRef:
+       apiGroup: volsync.backube
+       kind: ReplicationDestination
+       name: data
+   ```
+
+3. Include the component. The app must have its own `namespace.yaml`: the component names the
+   repository and the password's path after it.
+
+   ```yaml
+   ---
+   apiVersion: kustomize.config.k8s.io/v1beta1
+   kind: Kustomization
+   namespace: forgejo
+   resources:
+     - namespace.yaml
+     - pvc.yaml
+     # ...
+   components:
+     - ../../../components/volume-backup
+   ```
+
+4. If the app doesn't run as 65534:65534, give the movers its user, so they can read its files
+   and restored files belong to it. Patch both objects the same way:
+
+   ```yaml
+   patches:
+     - target:
+         group: volsync.backube
+         name: data
+       patch: |
+         - op: replace
+           path: /spec/restic/moverSecurityContext/runAsUser
+           value: 1000
+         - op: replace
+           path: /spec/restic/moverSecurityContext/runAsGroup
+           value: 1000
+         - op: replace
+           path: /spec/restic/moverSecurityContext/fsGroup
+           value: 1000
+   ```
+
+   The app's pod should set the same `fsGroup`, with `fsGroupChangePolicy: OnRootMismatch` so
+   a large volume isn't chowned on every start (nfs-csi applies `fsGroup`).
+
+The PVC of a new app is Pending until its ReplicationDestination has run (a minute or so):
+with no backup yet, restic initializes the repository and the volume starts empty. The
+ReplicationSource backs it up from the next night on. `apps/base/volsync-test` is a working
+example.
+
+`dataSourceRef` is immutable. To add backups to a volume that already holds data: add the
+component without the `dataSourceRef`, take a backup (a ReplicationSource copy with a
+`manual` trigger, as `scripts/volume-restore-check.sh` does), then scale the app to 0, delete
+the PVC, and merge the `dataSourceRef`; the PVC comes back from that backup.
+
+Check: `kubectl -n <ns> get replicationsource data -o jsonpath='{.status.latestMoverStatus.result}'`
+shows `Successful` after the first night, and `kubectl -n <ns> get replicationdestination data`
+shows a `latestImage`. `scripts/volume-restore-check.sh` tests the whole path on
+`volsync-test`: it writes a file, takes a backup, deletes the namespace, lets Flux recreate it
+and compares every file's checksum. A restore has been tested only when it has passed. It
+leaves the deleted volume as `archived-volsync-test-data-<pv>` on nfs-01; remove it by hand.
+
+### Restoring an app's volume
+
+- **The namespace or the PVC is gone:** let Flux recreate it. The new ReplicationDestination
+  restores the newest backup.
+- **Roll back a volume that still exists** (bad data, not lost data): suspend Flux
+  (`flux suspend kustomization apps`), scale the app to 0, delete the PVC and the
+  ReplicationDestination `data`, then resume. A new ReplicationDestination restores the
+  newest backup; to restore an older one, set `spec.restic.restoreAsOf` (RFC 3339) or
+  `spec.restic.previous` (1 = the one before newest) on it in Git first, and remove it
+  afterwards.
+- A restore uses whatever is newest in the repository. If a broken volume has been backed up
+  since, restore an older one: `restic snapshots` lists them (the repository and password are
+  in Secret `volsync-restic`).
 
 ## Tools
 

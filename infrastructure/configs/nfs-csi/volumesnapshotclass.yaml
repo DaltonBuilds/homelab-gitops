@@ -1,0 +1,15 @@
+---
+# HOMELAB-132: CSI snapshots of nfs-csi volumes, for VolSync's volume populator. The driver
+# tars the volume's directory to /tank/homelab-prod/<snapshot>/ on nfs-01 (gzip); deleting
+# the VolumeSnapshot deletes the archive. A snapshot copies the data, so it costs a volume's
+# size on nfs-01 and is not atomic. VolSync keeps one per ReplicationDestination: the
+# snapshot an app's volume was last restored from.
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: nfs-csi
+driver: nfs.csi.k8s.io
+deletionPolicy: Delete
+parameters:
+  server: 192.168.40.51
+  share: /tank/homelab-prod
