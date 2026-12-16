@@ -25,10 +25,13 @@ spec:
     remediation:
       retries: 3
   values:
-    # RKE2 ships its own snapshot-controller and CRDs; snapshots of NFS volumes are out of scope.
+    # RKE2 ships its own snapshot-controller and CRDs, so the chart's stays off.
     externalSnapshotter:
       enabled: false
+    # HOMELAB-132: the csi-snapshotter sidecar, for VolSync's volume populator. An NFS
+    # "snapshot" is a tar.gz of the volume's directory, written on nfs-01 next to the volumes
+    # (VolumeSnapshotClass nfs-csi); a volume restored from it is that archive unpacked.
     controller:
-      enableSnapshotter: false
+      enableSnapshotter: true
     storageClass:
       create: false

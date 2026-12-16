@@ -1,0 +1,10 @@
+---
+# HOMELAB-132 (Phase 2.18): the VolSync operator. The chart's defaults meet the cluster default
+# Pod Security level (restricted): non-root, RuntimeDefault seccomp, no capabilities, read-only
+# root. The mover pods it starts run in the app namespaces, unprivileged (see
+# components/volume-backup), so no namespace needs a pod-security label or VolSync's
+# privileged-movers annotation.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: volsync-system

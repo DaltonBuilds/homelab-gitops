@@ -1,0 +1,49 @@
+---
+# Backs up the namespace's PVC "data" every night at 01:37 UTC (the operator's clock), with
+# restic, to the repository in Secret volsync-restic. restic deduplicates, so a nightly
+# backup only uploads what changed. Retention: 7 daily, 4 weekly and 3 monthly snapshots;
+# restic prune frees the space of forgotten ones weekly.
+#
+# copyMethod Direct: the mover mounts the live volume (NFS, so it can share it with the app's
+# pod) and reads it while the app runs. That isn't a point-in-time copy; neither would Clone
+# or Snapshot be on NFS. Databases belong in CNPG, whose backups are consistent.
+#
+# The mover runs unprivileged: VolSync drops every capability and privilege escalation, and
+# moverSecurityContext sets the rest of Pod Security "restricted". It reads the volume as
+# 65534:65534. An app that runs as another user patches moverSecurityContext here and on the
+# ReplicationDestination to its own (see the README's volume backups section).
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: data
+spec:
+  sourcePVC: data
+  trigger:
+    schedule: "37 1 * * *"
+  restic:
+    repository: volsync-restic
+    copyMethod: Direct
+    retain:
+      daily: 7
+      weekly: 4
+      monthly: 3
+    pruneIntervalDays: 7
+    customCA:
+      configMapName: homelab-root-ca
+      key: ca.crt
+    cacheStorageClassName: nfs-csi-scratch
+    cacheCapacity: 1Gi
+    moverSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 65534
+      runAsGroup: 65534
+      fsGroup: 65534
+      fsGroupChangePolicy: OnRootMismatch
+      seccompProfile:
+        type: RuntimeDefault
+    moverResources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 1Gi

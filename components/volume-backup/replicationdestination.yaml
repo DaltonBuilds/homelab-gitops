@@ -1,0 +1,50 @@
+---
+# Fills the PVC "data" from the newest backup when the PVC is created: the PVC names this
+# ReplicationDestination as its dataSourceRef (VolSync's volume populator). The manual trigger
+# makes it restore once, when it's created; a new namespace or app restores from scratch.
+# With no backup yet (a new app), restic initializes the repository and the volume starts
+# empty.
+#
+# The restore goes into a temporary volume on nfs-csi-scratch, which is then snapshotted
+# (VolumeSnapshotClass nfs-csi, a tar.gz on nfs-01) and deleted; the PVC is created from that
+# snapshot. The snapshot stays while this object exists, as status.latestImage.
+# capacity is the PVC's own request, copied by this component's kustomization.
+#
+# moverSecurityContext must match the ReplicationSource's, so restored files belong to the
+# app's user.
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationDestination
+metadata:
+  name: data
+spec:
+  trigger:
+    manual: restore-once
+  restic:
+    repository: volsync-restic
+    copyMethod: Snapshot
+    volumeSnapshotClassName: nfs-csi
+    storageClassName: nfs-csi-scratch
+    accessModes:
+      - ReadWriteOnce
+    capacity: CAPACITY
+    cleanupTempPVC: true
+    cleanupCachePVC: true
+    customCA:
+      configMapName: homelab-root-ca
+      key: ca.crt
+    cacheStorageClassName: nfs-csi-scratch
+    cacheCapacity: 1Gi
+    moverSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 65534
+      runAsGroup: 65534
+      fsGroup: 65534
+      fsGroupChangePolicy: OnRootMismatch
+      seccompProfile:
+        type: RuntimeDefault
+    moverResources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 1Gi

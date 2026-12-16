@@ -1,0 +1,20 @@
+---
+# HOMELAB-132: nfs-01 space for volumes whose data is disposable: VolSync's restic caches and
+# the temporary volumes it restores into. Same export as nfs-csi, but onDelete: delete, so
+# these don't pile up as archived-* directories. Never use it for app data.
+# The ${...} placeholders are filled in by the driver (see storageclass.yaml).
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: nfs-csi-scratch
+provisioner: nfs.csi.k8s.io
+parameters:
+  server: 192.168.40.51
+  share: /tank/homelab-prod
+  subDir: scratch-${pvc.metadata.namespace}-${pvc.metadata.name}-${pv.metadata.name}
+  onDelete: delete
+reclaimPolicy: Delete
+volumeBindingMode: Immediate
+allowVolumeExpansion: true
+mountOptions:
+  - nfsvers=4.1
