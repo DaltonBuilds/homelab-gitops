@@ -6,14 +6,16 @@
 # The app's kustomization must include exactly one Namespace and a PVC named "data" whose
 # dataSourceRef is ReplicationDestination "data". The namespace names the restic repository
 # and its password's path in OpenBao; the PVC's size becomes the restore's capacity.
+#
+# The app also includes components/homelab-root-ca, once, for the CA that signs Garage's
+# certificate (ConfigMap homelab-root-ca). This component doesn't include it itself, so an app
+# can use both backup components without defining the ConfigMap twice.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 resources:
   - externalsecret.yaml
   - replicationsource.yaml
   - replicationdestination.yaml
-components:
-  - ../homelab-root-ca
 replacements:
   - source:
       kind: Namespace

@@ -7,3 +7,4 @@ resources:
   - cluster.yaml
 components:
   - ../../../components/postgres-backup
+  - ../../../components/homelab-root-ca

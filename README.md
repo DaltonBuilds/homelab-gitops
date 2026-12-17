@@ -292,6 +292,7 @@ resources:
   # ...
 components:
   - ../../../components/postgres-backup
+  - ../../../components/homelab-root-ca   # once, even with volume-backup too
 ```
 
 Point the app at the database with the Secret's keys, for example `DATABASE_URL` from
@@ -439,6 +440,7 @@ and the app returns with its data. Databases don't go here; they're CNPG's (see
      # ...
    components:
      - ../../../components/volume-backup
+     - ../../../components/homelab-root-ca   # once, even with postgres-backup too
    ```
 
 4. If the app doesn't run as 65534:65534, give the movers its user, so they can read its files
@@ -494,6 +496,42 @@ leaves the deleted volume as `archived-volsync-test-data-<pv>` on nfs-01; remove
 - A restore uses whatever is newest in the repository. If a broken volume has been backed up
   since, restore an older one: `restic snapshots` lists them (the repository and password are
   in Secret `volsync-restic`).
+
+## Forgejo
+
+`apps/base/forgejo` (HOMELAB-116) runs Forgejo, the LTS line, at
+`https://git.prod.homelab.internal`. It's one replica of the rootless image (1000:1000), with
+data on PVC `data` (VolSync to Garage) and Postgres from CNPG (Barman to Garage). Accounts are
+local and registration is closed: the admin creates users. Only Git over HTTPS works for
+now; SSH would need its own LoadBalancer IP. Sign-in is required to see anything.
+
+**Seed OpenBao before the first sync**, from a plain terminal with the root token, in
+homelab-infra. Each command writes only if the path doesn't exist yet. Off the LAN, first
+`export OPENBAO_SSH_JUMP=root@192.168.40.58`.
+
+```bash
+openbao/kv-seed-random.sh k8s/homelab-prod/volsync/forgejo restic_password
+openbao/kv-seed-random.sh k8s/homelab-prod/forgejo/secret-key value
+openbao/kv-seed-random.sh k8s/homelab-prod/forgejo/internal-token value
+openbao/kv-seed-random.sh k8s/homelab-prod/forgejo/jwt-secret value base64url
+openbao/kv-seed-random.sh k8s/homelab-prod/forgejo/lfs-jwt-secret value base64url
+openbao/kv-seed-random.sh k8s/homelab-prod/forgejo/admin password
+```
+
+- **Keys.** The chart writes the four Forgejo keys into `app.ini` on the volume the first
+  time and keeps them there. They're also in OpenBao, because `SECRET_KEY` encrypts 2FA
+  secrets and other credentials in the database. Never rotate them in place.
+- **Admin.** The user is `forgejo-admin`. The chart resets its password to OpenBao's on every
+  start. Read it with
+  `kubectl -n forgejo get secret forgejo-admin -o jsonpath='{.data.password}' | base64 -d`, and
+  use the account to create your own user.
+- **Restore.** The volume restores itself when the namespace is recreated, but the database
+  doesn't (see [Restoring an app's database](#restoring-an-apps-database)). After a deleted
+  namespace, stop Flux before it starts Forgejo against an empty database, and recover both.
+  Afterwards, `kubectl -n forgejo exec deploy/forgejo -c forgejo -- forgejo doctor check --all`.
+
+Check: `kubectl -n forgejo get externalsecret,cluster,replicationdestination,helmrelease`
+shows everything synced and Ready, and `https://git.prod.homelab.internal` signs in.
 
 ## Tools
 

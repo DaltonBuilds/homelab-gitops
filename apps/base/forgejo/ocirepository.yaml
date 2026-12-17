@@ -1,0 +1,17 @@
+---
+# The Forgejo chart, from Forgejo's own OCI registry. Chart 17.3.4 = Forgejo 15.0.13, the LTS
+# line. Move to the next LTS only, and read its release notes first: a major upgrade migrates
+# the database, and the only way back is a restore.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: forgejo
+  namespace: forgejo
+spec:
+  interval: 12h
+  url: oci://code.forgejo.org/forgejo-helm/forgejo
+  ref:
+    tag: 17.3.4
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy

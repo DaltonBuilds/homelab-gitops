@@ -1,0 +1,37 @@
+---
+# Forgejo's database: one CNPG instance on NFS, with WAL archiving and nightly base backups
+# to Garage (components/postgres-backup). CNPG generates the login in Secret postgres-app;
+# the HelmRelease passes its password to Forgejo. To restore, follow the README's
+# "Restoring an app's database": replace initdb with a recovery and bump serverName.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgres
+  namespace: forgejo
+spec:
+  instances: 1
+  imageCatalogRef:
+    apiGroup: postgresql.cnpg.io
+    kind: ClusterImageCatalog
+    name: postgresql
+    major: 18
+  enablePDB: false   # a PDB on one instance blocks every node drain
+  storage:
+    storageClass: nfs-csi
+    size: 5Gi
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: garage
+        serverName: postgres
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  bootstrap:
+    initdb:
+      database: forgejo
+      owner: forgejo

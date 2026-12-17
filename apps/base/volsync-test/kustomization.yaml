@@ -8,3 +8,4 @@ resources:
   - deployment.yaml
 components:
   - ../../../components/volume-backup
+  - ../../../components/homelab-root-ca

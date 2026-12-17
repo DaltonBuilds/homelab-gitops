@@ -1,0 +1,20 @@
+---
+# Forgejo's data: repositories, LFS objects, attachments, avatars and app.ini. Backed up
+# nightly by VolSync to Garage (components/volume-backup); a recreated PVC fills itself from
+# the newest backup. The database is separate (cluster.yaml).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data
+  namespace: forgejo
+spec:
+  storageClassName: nfs-csi
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+  dataSourceRef:
+    apiGroup: volsync.backube
+    kind: ReplicationDestination
+    name: data

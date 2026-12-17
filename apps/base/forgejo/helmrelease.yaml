@@ -1,0 +1,146 @@
+---
+# HOMELAB-116 (FP-gate): Forgejo at https://git.prod.homelab.internal. One replica, the
+# rootless image, data on PVC "data" (pvc.yaml, backed up by VolSync), Postgres from CNPG
+# (cluster.yaml), keys and the admin password from OpenBao (externalsecret.yaml).
+#
+# Local accounts only, registration closed: the admin creates users. Keycloak OIDC waits for
+# Tier 3. Git over HTTPS only; SSH needs its own LoadBalancer IP and comes later.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: forgejo
+  namespace: forgejo
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: forgejo
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    image:
+      tag: 15.0.13   # the chart adds -rootless
+      rootless: true
+
+    # Pod Security "restricted", which RKE2's CIS profile enforces. The image's user is
+    # 1000:1000; the VolSync movers use the same (kustomization.yaml).
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      fsGroupChangePolicy: OnRootMismatch
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+          - ALL
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+
+    # The PVC is ours (pvc.yaml), so that it can name its ReplicationDestination.
+    persistence:
+      enabled: true
+      create: false
+      claimName: data
+
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 1Gi
+    initContainers:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 64Mi
+        limits:
+          memory: 512Mi
+
+    # Values Forgejo reads as FORGEJO__<section>__<key>, in every container. The chart writes
+    # them into app.ini at each start, except the four keys, which it writes only the first
+    # time (see externalsecret.yaml). The database password is CNPG's.
+    deployment:
+      env:
+        - name: FORGEJO__SECURITY__SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: forgejo-secrets
+              key: secret_key
+        - name: FORGEJO__SECURITY__INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: forgejo-secrets
+              key: internal_token
+        - name: FORGEJO__OAUTH2__JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: forgejo-secrets
+              key: jwt_secret
+        - name: FORGEJO__SERVER__LFS_JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: forgejo-secrets
+              key: lfs_jwt_secret
+        - name: FORGEJO__DATABASE__PASSWD
+          valueFrom:
+            secretKeyRef:
+              name: postgres-app
+              key: password
+
+    gitea:
+      admin:
+        existingSecret: forgejo-admin
+        email: forgejo-admin@homelab.internal
+        passwordMode: keepUpdated
+      config:
+        APP_NAME: Forgejo
+        server:
+          DOMAIN: git.prod.homelab.internal
+          ROOT_URL: https://git.prod.homelab.internal/
+          PROTOCOL: http
+          HTTP_PORT: 3000
+          DISABLE_SSH: true
+          START_SSH_SERVER: false
+          LFS_START_SERVER: true
+        database:
+          DB_TYPE: postgres
+          HOST: postgres-rw:5432
+          NAME: forgejo
+          USER: forgejo
+          SSL_MODE: require
+        # Sessions in the database, so a restart doesn't log everyone out (the chart's
+        # default is memory).
+        session:
+          PROVIDER: db
+        cache:
+          ADAPTER: memory
+        # The issue indexer in Postgres rather than Bleve files on NFS; no code search.
+        indexer:
+          ISSUE_INDEXER_TYPE: db
+          REPO_INDEXER_ENABLED: false
+        service:
+          DISABLE_REGISTRATION: true
+          REQUIRE_SIGNIN_VIEW: true
+          DEFAULT_KEEP_EMAIL_PRIVATE: true
+        mailer:
+          ENABLED: false
+        # No runners yet.
+        actions:
+          ENABLED: false
+        log:
+          LEVEL: Info
+
+    # The chart's test pod uses busybox:latest and doesn't meet Pod Security "restricted".
+    test:
+      enabled: false
