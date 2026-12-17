@@ -1,0 +1,19 @@
+---
+# Forgejo's web UI and Git over HTTPS. The Gateway terminates TLS; Forgejo serves plain HTTP
+# on 3000 (Service forgejo-http, from the chart). No Git over SSH yet.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: forgejo
+  namespace: forgejo
+spec:
+  parentRefs:
+    - name: prod
+      namespace: gateway
+      sectionName: https
+  hostnames:
+    - git.prod.homelab.internal
+  rules:
+    - backendRefs:
+        - name: forgejo-http
+          port: 3000

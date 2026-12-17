@@ -1,0 +1,32 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: forgejo
+resources:
+  - namespace.yaml
+  - ocirepository.yaml
+  - externalsecret.yaml
+  - cluster.yaml
+  - pvc.yaml
+  - helmrelease.yaml
+  - httproute.yaml
+components:
+  - ../../../components/postgres-backup
+  - ../../../components/volume-backup
+  - ../../../components/homelab-root-ca   # both backup components need it; include it once
+# The rootless Forgejo image runs as 1000:1000; the VolSync movers read and restore its files
+# as the same user.
+patches:
+  - target:
+      group: volsync.backube
+      name: data
+    patch: |
+      - op: replace
+        path: /spec/restic/moverSecurityContext/runAsUser
+        value: 1000
+      - op: replace
+        path: /spec/restic/moverSecurityContext/runAsGroup
+        value: 1000
+      - op: replace
+        path: /spec/restic/moverSecurityContext/fsGroup
+        value: 1000

@@ -1,0 +1,8 @@
+---
+# HOMELAB-116 (FP-gate): Forgejo, the first self-hosted app on homelab-prod.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: forgejo
+  labels:
+    homelab.internal/gateway: prod
