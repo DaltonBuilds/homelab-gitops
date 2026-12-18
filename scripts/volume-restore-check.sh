@@ -9,13 +9,13 @@
 #
 # 1. volsync-test's PVC "data" is Bound and its holder pod is Ready.
 # 2. Writes a check file with random content into the volume, next to what is there, and
-#    lists every file's SHA-256.
+#    lists every file's SHA-256, and every file's and directory's owner and mode.
 # 3. Takes a backup now: a one-off ReplicationSource "data-check", a copy of "data" with a
 #    manual trigger, into the same restic repository. It waits for the backup to succeed.
 # 4. Deletes the namespace and waits until it is gone.
 # 5. Asks Flux to reconcile the apps Kustomization, which recreates the namespace. The PVC's
 #    ReplicationDestination restores the newest backup into it; nothing else is done by hand.
-# 6. Waits for the holder pod, then compares every file's SHA-256 with step 2.
+# 6. Waits for the holder pod, then compares the lists with step 2.
 #
 # The deleted volume is archived on nfs-01 as archived-volsync-test-data-<pv>
 # (onDelete: archive); remove it by hand.
@@ -36,8 +36,13 @@ say() { echo "$*" >&2; }
 kc() { (cd "$ROOT_DIR" && mise exec -- kubectl --context "$CLUSTER" "$@"); }
 fl() { (cd "$ROOT_DIR" && mise exec -- flux --context "$CLUSTER" "$@"); }
 holder_exec() { kc -n "$NS" exec deploy/holder -c holder -- "$@"; }
-# Every regular file under /data as "sha256  path", sorted.
-sums() { holder_exec sh -c 'cd /data && find . -type f -print0 | xargs -0 -r sha256sum | sort -k2'; }
+# Every regular file under /data as "sha256  path", then every file and directory (the
+# volume's root included) as "uid:gid mode path", sorted. A restore must keep owners: an app
+# can't write to files it doesn't own (HOMELAB-116).
+sums() {
+  holder_exec sh -c 'cd /data && find . -type f -print0 | xargs -0 -r sha256sum | sort -k2
+    find . \( -type f -o -type d \) -print0 | xargs -0 -r stat -c "%u:%g %a %n" | sort -k3'
+}
 wait_for() { # seconds description command...
   local limit="$1" what="$2"
   shift 2
@@ -111,4 +116,4 @@ if [[ "$before" != "$after" ]]; then
   diff <(echo "$before") <(echo "$after") >&2 || true
   die "the restored volume differs from the backup"
 fi
-say "ok: $(echo "$after" | wc -l | tr -d ' ') files identical, including check/$STAMP"
+say "ok: $(grep -vc '^[0-9]*:[0-9]* ' <<<"$after") files identical, owners and modes included, with check/$STAMP"
