@@ -528,7 +528,14 @@ openbao/kv-seed-random.sh k8s/homelab-prod/forgejo/admin password
 - **Restore.** The volume restores itself when the namespace is recreated, but the database
   doesn't (see [Restoring an app's database](#restoring-an-apps-database)). After a deleted
   namespace, stop Flux before it starts Forgejo against an empty database, and recover both.
-  Afterwards, `kubectl -n forgejo exec deploy/forgejo -c forgejo -- forgejo doctor check --all`.
+  Afterwards, run `forgejo doctor check` with the read-only checks that
+  `scripts/forgejo-restore-check.sh` uses. Its `paths` check fails by design, because
+  Forgejo logs to the console rather than to `/data/log`.
+- **Restore check.** `scripts/forgejo-restore-check.sh` runs the whole thing and times it. It
+  fingerprints the data, stops Forgejo, backs up the volume and the database at the same
+  moment, waits for you to merge the recovery PR, deletes the namespace once you type its
+  name, and compares everything after Flux brings it back. Open the recovery PR first, and
+  run the script from a terminal (it asks twice).
 
 Check: `kubectl -n forgejo get externalsecret,cluster,replicationdestination,helmrelease`
 shows everything synced and Ready, and `https://git.prod.homelab.internal` signs in.
