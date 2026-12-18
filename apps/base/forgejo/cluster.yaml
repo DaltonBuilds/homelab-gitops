@@ -2,7 +2,11 @@
 # Forgejo's database: one CNPG instance on NFS, with WAL archiving and nightly base backups
 # to Garage (components/postgres-backup). CNPG generates the login in Secret postgres-app;
 # the HelmRelease passes its password to Forgejo. To restore, follow the README's
-# "Restoring an app's database": replace initdb with a recovery and bump serverName.
+# "Restoring an app's database": recover from the current serverName and bump it.
+#
+# HOMELAB-116 restore check (scripts/forgejo-restore-check.sh): recovered from serverName
+# postgres, archiving to postgres-2. CNPG reads bootstrap only when it creates the Cluster,
+# so this stays; the next restore recovers from postgres-2 and archives to postgres-3.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -24,7 +28,7 @@ spec:
       isWALArchiver: true
       parameters:
         barmanObjectName: garage
-        serverName: postgres
+        serverName: postgres-2   # was postgres, before the HOMELAB-116 restore
   resources:
     requests:
       cpu: 100m
@@ -32,6 +36,14 @@ spec:
     limits:
       memory: 512Mi
   bootstrap:
-    initdb:
+    recovery:
+      source: origin
       database: forgejo
       owner: forgejo
+  externalClusters:
+    - name: origin
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: garage
+          serverName: postgres   # the folder to restore from
