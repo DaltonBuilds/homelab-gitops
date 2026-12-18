@@ -4,9 +4,10 @@
 # the HelmRelease passes its password to Forgejo. To restore, follow the README's
 # "Restoring an app's database": recover from the current serverName and bump it.
 #
-# HOMELAB-116 restore check (scripts/forgejo-restore-check.sh): recovered from serverName
-# postgres, archiving to postgres-2. CNPG reads bootstrap only when it creates the Cluster,
-# so this stays; the next restore recovers from postgres-2 and archives to postgres-3.
+# HOMELAB-116 restore checks (scripts/forgejo-restore-check.sh): the first recovered from
+# serverName postgres into postgres-2, the second from postgres-2 into postgres-3. CNPG reads
+# bootstrap only when it creates the Cluster, so this stays; the next restore recovers from
+# postgres-3 and archives to postgres-4.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -28,7 +29,7 @@ spec:
       isWALArchiver: true
       parameters:
         barmanObjectName: garage
-        serverName: postgres-2   # was postgres, before the HOMELAB-116 restore
+        serverName: postgres-3   # was postgres-2, before the second HOMELAB-116 restore check
   resources:
     requests:
       cpu: 100m
@@ -46,4 +47,4 @@ spec:
         name: barman-cloud.cloudnative-pg.io
         parameters:
           barmanObjectName: garage
-          serverName: postgres   # the folder to restore from
+          serverName: postgres-2   # the folder to restore from
