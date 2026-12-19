@@ -1,8 +1,8 @@
 ---
 # What the environment's Flux Kustomization may apply in this namespace: exactly the kinds
 # big-mvp's deploy/k8s renders, and nothing that grants access. No Secrets (ESO writes them),
-# no Roles or RoleBindings, no SecretStores, no Pods directly. A new kind in the artifact fails
-# the reconcile until it is added here.
+# no Roles or RoleBindings, no SecretStores; Pods and ReplicaSets only to read. A new kind in
+# the artifact fails the reconcile until it is added here.
 #
 # The RoleBinding (in dev/ and staging/) binds it to the reconciler ServiceAccount in
 # flux-system. No ServiceAccount in this namespace is bound to anything here; CNPG binds its
@@ -30,6 +30,14 @@ rules:
   - apiGroups: [postgresql.cnpg.io]
     resources: [clusters]
     verbs: [get, list, watch, create, update, patch, delete]
+  # Read-only, for health checks: Flux's kstatus judges a Deployment by its ReplicaSets and
+  # their Pods, and without this never sees one as ready.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
   # Keys are confined to the namespace's own OpenBao prefix by admission.yaml.
   - apiGroups: [external-secrets.io]
     resources: [externalsecrets]
