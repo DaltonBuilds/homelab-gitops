@@ -1,0 +1,27 @@
+---
+# Read access to big-mvp's private GHCR packages, for source-controller (the OCI artifacts).
+# Each namespace has its own copy for the images (base/ghcr-pull.yaml). GHCR takes only a classic
+# PAT; this one has read:packages alone, from the owner's account, so it reads every package that
+# account can. The owner seeds and renews it (README, big-mvp):
+#   secret/k8s/homelab-prod/bigmvp/ghcr, fields username and token.
+# The path sits outside both environments' prefixes, so big-mvp's own manifests can't read it
+# (admission.yaml).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: ghcr-bigmvp
+  namespace: flux-system
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: ghcr-bigmvp
+    template:
+      type: kubernetes.io/dockerconfigjson
+      data:
+        .dockerconfigjson: '{"auths":{"ghcr.io":{"auth":"{{ printf "%s:%s" .username .token | b64enc }}"}}}'
+  dataFrom:
+    - extract:
+        key: k8s/homelab-prod/bigmvp/ghcr

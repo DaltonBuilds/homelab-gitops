@@ -1,0 +1,16 @@
+---
+# HOMELAB-126: big-mvp's dev environment (big-mvp ADR 0027). Its pods run only on prod-w-03
+# and read only their own OpenBao prefix (admission.yaml, by the tenant label). No Gateway
+# label: the only way in is big-mvp's cloudflared tunnel.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bigmvp-dev
+  labels:
+    homelab.internal/tenant: bigmvp
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest

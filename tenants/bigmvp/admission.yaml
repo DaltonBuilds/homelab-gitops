@@ -1,0 +1,94 @@
+---
+# Guardrails for namespaces labelled homelab.internal/tenant=bigmvp (HOMELAB-122). The artifact
+# that big-mvp's CI pushes decides what runs there, so the platform enforces two things that
+# the artifact can't change:
+#
+# 1. Pods run only on the dedicated worker, prod-w-03. Its taint keeps other pods off it; this
+#    keeps big-mvp's pods from going anywhere else.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: bigmvp-dedicated-worker
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+  validations:
+    - expression: "object.spec.?nodeSelector.?workload.orValue('') == 'bigmvp'"
+      message: pods in big-mvp namespaces must set nodeSelector workload=bigmvp
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: bigmvp-dedicated-worker
+spec:
+  policyName: bigmvp-dedicated-worker
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        homelab.internal/tenant: bigmvp
+---
+# 2. Each environment's ExternalSecrets read only its own OpenBao prefix,
+#    k8s/homelab-prod/<namespace>/. ESO's ClusterSecretStore can read all of
+#    secret/k8s/homelab-prod/* (README, Secrets), so without this a change in big-mvp's
+#    deploy/k8s could copy Forgejo's or the other environment's secrets into its namespace.
+#    Only the store "openbao" and ESO's Password generator are allowed, and no "find".
+#
+#    It applies to the environments' Flux reconcilers only: the platform's own ExternalSecrets
+#    here (ghcr-pull, postgres-backup-s3) read shared paths on purpose.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: bigmvp-secret-scope
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [external-secrets.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [externalsecrets]
+  matchConditions:
+    - name: bigmvp-reconciler
+      expression: "request.userInfo.username in ['system:serviceaccount:flux-system:bigmvp-dev', 'system:serviceaccount:flux-system:bigmvp-staging']"
+  variables:
+    - name: prefix
+      expression: "'k8s/homelab-prod/' + namespaceObject.metadata.name + '/'"
+  validations:
+    - expression: >-
+        !has(object.spec.secretStoreRef) ||
+        (object.spec.secretStoreRef.?kind.orValue('') == 'ClusterSecretStore' &&
+         object.spec.secretStoreRef.name == 'openbao')
+      message: ExternalSecrets in big-mvp namespaces use ClusterSecretStore openbao
+    - expression: >-
+        object.spec.?data.orValue([]).all(d,
+          !has(d.sourceRef) &&
+          d.remoteRef.key.startsWith(variables.prefix) &&
+          !d.remoteRef.key.contains('..'))
+      messageExpression: "'data keys must be under ' + variables.prefix"
+    - expression: >-
+        object.spec.?dataFrom.orValue([]).all(d,
+          !has(d.find) &&
+          (!has(d.extract) ||
+            (d.extract.key.startsWith(variables.prefix) && !d.extract.key.contains('..'))) &&
+          (!has(d.sourceRef) ||
+            (!has(d.sourceRef.storeRef) &&
+             d.sourceRef.?generatorRef.?kind.orValue('') == 'Password')))
+      messageExpression: "'dataFrom may only extract keys under ' + variables.prefix + ' or use a Password generator'"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: bigmvp-secret-scope
+spec:
+  policyName: bigmvp-secret-scope
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        homelab.internal/tenant: bigmvp
