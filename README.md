@@ -569,8 +569,11 @@ Gateway label, no LoadBalancer, no NodePort.
   new kind in big-mvp's manifests fails the reconcile until it is added there.
 - **Dedicated worker.** prod-w-03's taint (homelab-infra HOMELAB-123) keeps everything else off
   it; admission policy `bigmvp-dedicated-worker` refuses any pod in these namespaces that doesn't
-  select it (`nodeSelector: {workload: bigmvp}`). A pod for a check, such as
-  `scripts/postgres-restore-check.sh`'s scratch Cluster, needs that selector and the toleration too.
+  select it (`nodeSelector: {workload: bigmvp}`). A pod for a check needs that selector and the
+  toleration too; `scripts/postgres-restore-check.sh` copies them from the source Cluster, and
+  `tenants/bigmvp/staging/networkpolicy.yaml` lets its scratch Cluster through big-mvp's default
+  deny. If staging is written to during the check, its row counts differ; `ALLOW_DRIFT=1`
+  accepts that.
 - **Secrets.** Each environment reads only `secret/k8s/homelab-prod/bigmvp-<env>/*`: policy
   `bigmvp-secret-scope` refuses any other key, store or `find` in an ExternalSecret that its
   reconciler applies. The platform's own ExternalSecrets here aren't limited by it.

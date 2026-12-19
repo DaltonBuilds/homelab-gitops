@@ -2,14 +2,19 @@
 # big-mvp's network policy denies all egress by default. Postgres's Barman Cloud sidecar
 # archives WAL and base backups to Garage (garage-01, 192.168.40.53; Caddy on 443). DNS and
 # the kube API are already allowed for the Postgres pods by big-mvp's own policies.
+#
+# The restore check's scratch Cluster (scripts/postgres-restore-check.sh) reads the same
+# backups, so it is selected too.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: postgres-backup-to-garage
 spec:
   podSelector:
-    matchLabels:
-      cnpg.io/cluster: postgres
+    matchExpressions:
+      - key: cnpg.io/cluster
+        operator: In
+        values: [postgres, postgres-restore-check]
   policyTypes: [Egress]
   egress:
     - to:
@@ -18,3 +23,28 @@ spec:
       ports:
         - port: 443
           protocol: TCP
+---
+# What big-mvp's policies give Cluster "postgres" and nothing else, for the restore check's
+# scratch Cluster: its instance manager talks to the kube API, and the CNPG operator reaches
+# it on 8000 (status) and 5432. DNS comes from big-mvp's "dns" policy, which selects every pod
+# but the api and cloudflared. Nothing is selected while no check runs.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: postgres-restore-check
+spec:
+  endpointSelector:
+    matchLabels:
+      cnpg.io/cluster: postgres-restore-check
+  egress:
+    - toEntities: [kube-apiserver]
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: cnpg-system
+      toPorts:
+        - ports:
+            - port: "8000"
+              protocol: TCP
+            - port: "5432"
+              protocol: TCP
