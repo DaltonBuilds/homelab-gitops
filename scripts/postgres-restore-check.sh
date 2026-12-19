@@ -15,7 +15,8 @@
 # 4. Switches to a new WAL file and waits until it is archived, so everything written so
 #    far is in Garage.
 # 5. Creates a scratch Cluster "postgres-restore-check" in the same namespace (same major,
-#    same size) with bootstrap.recovery from the source's ObjectStore and serverName: to the
+#    size, resources and affinity, so it lands where the source may run: a dedicated worker
+#    and its toleration, for example) with bootstrap.recovery from the source's ObjectStore and serverName: to the
 #    end of the archived WAL, or with PITR=1 to the noted time. The scratch Cluster doesn't
 #    archive, so it never writes to the source's backups.
 # 6. Compares the exact row count of every table in the source and the restored database.
@@ -26,6 +27,10 @@
 #    Garage until the ObjectStore's retention removes it. The scratch volume is archived on
 #    nfs-01 as archived-<namespace>-postgres-restore-check-1-<pv> (onDelete: archive); remove
 #    it by hand.
+#
+# In a namespace with a default-deny NetworkPolicy, the scratch Cluster's pods
+# (cnpg.io/cluster=postgres-restore-check) need their own way to the object store, the kube API
+# and the CNPG operator; tenants/bigmvp/staging/networkpolicy.yaml is the example.
 #
 # Needs only kubectl (through mise). Reads no Secret: the counts come from psql as postgres
 # inside the instance pods.
@@ -95,6 +100,9 @@ kc -n "$NS" wait cluster "$SOURCE" --for=condition=ContinuousArchiving --timeout
 
 major="$(kc -n "$NS" get cluster "$SOURCE" -o jsonpath='{.spec.imageCatalogRef.major}')"
 size="$(kc -n "$NS" get cluster "$SOURCE" -o jsonpath='{.spec.storage.size}')"
+# As JSON, which is YAML too; empty when the source doesn't set them.
+affinity="$(kc -n "$NS" get cluster "$SOURCE" -o jsonpath='{.spec.affinity}')"
+resources="$(kc -n "$NS" get cluster "$SOURCE" -o jsonpath='{.spec.resources}')"
 dbname="$(kc -n "$NS" get cluster "$SOURCE" \
   -o jsonpath='{.spec.bootstrap.initdb.database}{.spec.bootstrap.recovery.database}')"
 dbname="${dbname:-app}"
@@ -184,6 +192,8 @@ spec:
     name: postgresql
     major: $major
   enablePDB: false
+  ${affinity:+affinity: $affinity}
+  ${resources:+resources: $resources}
   storage:
     storageClass: nfs-csi
     size: $size
