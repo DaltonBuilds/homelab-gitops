@@ -31,7 +31,17 @@ spec:
     # HOMELAB-132: the csi-snapshotter sidecar, for VolSync's volume populator. An NFS
     # "snapshot" is a tar.gz of the volume's directory, written on nfs-01 next to the volumes
     # (VolumeSnapshotClass nfs-csi); a volume restored from it is that archive unpacked.
+    #
+    # useTarCommandInSnapshot (HOMELAB-116): pack and unpack those archives with GNU tar
+    # instead of the driver's Go code. The Go unpacker never sets owners, so every restored
+    # file belonged to root, and an app that runs as another user (Forgejo, 1000) couldn't
+    # use its own volume after a VolSync restore. GNU tar runs as root in the controller and
+    # restores owners and modes. Packing and unpacking use the same image's /etc/passwd, so
+    # IDs come back unchanged. This bypasses the Go code's archive checks, which apply only
+    # to archives the driver writes itself from our own volumes; GNU tar still strips leading
+    # "/" and skips ".." members. Size limits (max-snapshot-*) would turn the Go code back on.
     controller:
       enableSnapshotter: true
+      useTarCommandInSnapshot: true
     storageClass:
       create: false
