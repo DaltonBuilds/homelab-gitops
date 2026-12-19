@@ -1,0 +1,14 @@
+---
+# Staging adds backups of big-mvp's Postgres Cluster (README, Postgres). The Cluster comes
+# from big-mvp's artifact; sync-staging.yaml turns its WAL archiving on.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: bigmvp-staging
+resources:
+  - namespace.yaml
+  - rolebinding.yaml
+  - ../base
+  - networkpolicy.yaml
+components:
+  - ../../../components/postgres-backup
+  - ../../../components/homelab-root-ca

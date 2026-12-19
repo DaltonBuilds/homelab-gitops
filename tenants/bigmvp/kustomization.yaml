@@ -1,0 +1,12 @@
+---
+# HOMELAB-126: big-mvp dev and staging (see the README's Tenants section). The Kustomization
+# "bigmvp" in clusters/homelab-prod/tenants.yaml applies this directory.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - admission.yaml
+  - ghcr-bigmvp.yaml
+  - sync-dev.yaml
+  - sync-staging.yaml
+  - dev
+  - staging

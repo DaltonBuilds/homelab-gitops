@@ -1,0 +1,38 @@
+---
+# HOMELAB-126: big-mvp's dev and staging environments (big-mvp ADR 0027). This platform layer
+# (namespaces, quotas, RBAC, pull secrets, admission policies, the Flux sources) is applied
+# with the controller's own rights. The apps themselves are reconciled by the Kustomizations
+# bigmvp-dev and bigmvp-staging that it creates, each as a ServiceAccount limited to its
+# namespace (tenants/bigmvp/sync-*.yaml).
+#
+# Not "wait": that would wait for those two Kustomizations, which stay not Ready until
+# big-mvp pushes its first artifact. Ready means the pull secrets have synced.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: bigmvp
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: infra-configs
+  interval: 10m
+  retryInterval: 1m
+  timeout: 5m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./tenants/bigmvp
+  prune: true
+  healthChecks:
+    - apiVersion: external-secrets.io/v1
+      kind: ExternalSecret
+      name: ghcr-bigmvp
+      namespace: flux-system
+    - apiVersion: external-secrets.io/v1
+      kind: ExternalSecret
+      name: ghcr-pull
+      namespace: bigmvp-dev
+    - apiVersion: external-secrets.io/v1
+      kind: ExternalSecret
+      name: ghcr-pull
+      namespace: bigmvp-staging

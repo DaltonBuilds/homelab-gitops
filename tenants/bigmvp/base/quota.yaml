@@ -1,0 +1,36 @@
+---
+# Both environments run on prod-w-03 alone (4 vCPU, 12 GiB; homelab-infra HOMELAB-123), so the
+# two quotas together fit that worker beside its DaemonSets: 3 CPU and 6 GiB requested, 10 GiB
+# of limits. One environment uses about a third of its quota at rest (api, web, cloudflared,
+# Postgres with its backup sidecar); the rest is room for a rolling update, a Job and a
+# restore check.
+#
+# No CPU limit: big-mvp sets none, by design. Memory limits are required, so every container
+# needs one; the LimitRange gives any container without one a default.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: bigmvp
+spec:
+  hard:
+    requests.cpu: 1500m
+    requests.memory: 3Gi
+    limits.memory: 5Gi
+    pods: "20"
+    persistentvolumeclaims: "4"
+    requests.storage: 20Gi
+    services.loadbalancers: "0"
+    services.nodeports: "0"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi
+      default:
+        memory: 256Mi

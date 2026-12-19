@@ -1,0 +1,20 @@
+---
+# big-mvp's network policy denies all egress by default. Postgres's Barman Cloud sidecar
+# archives WAL and base backups to Garage (garage-01, 192.168.40.53; Caddy on 443). DNS and
+# the kube API are already allowed for the Postgres pods by big-mvp's own policies.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-backup-to-garage
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: postgres
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 192.168.40.53/32
+      ports:
+        - port: 443
+          protocol: TCP

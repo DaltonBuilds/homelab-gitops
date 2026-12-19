@@ -26,6 +26,7 @@ clusters/homelab-prod/
   flux-system/          # written by `flux bootstrap`; don't edit by hand
   infrastructure.yaml   # Kustomizations infra-controllers -> infra-configs
   apps.yaml             # Kustomization apps, after infra-configs
+  tenants.yaml          # Kustomization bigmvp, after infra-configs
 infrastructure/
   controllers/          # HelmRepositories, HelmReleases, CRDs
   configs/              # objects that need the controllers' CRDs (StorageClasses, secret stores, ...)
@@ -33,6 +34,8 @@ apps/
   base/<app>/           # shared manifests per app
   homelab-prod/         # the apps homelab-prod runs, with its patches
 components/             # kustomize Components an app includes (postgres-backup, volume-backup, homelab-root-ca)
+tenants/
+  bigmvp/               # big-mvp dev + staging: namespaces, RBAC, Flux sources (see big-mvp)
 ```
 
 Flux applies `infra-controllers`, then `infra-configs`, then `apps` (`dependsOn`, with `wait: true`),
@@ -539,6 +542,78 @@ openbao/kv-seed-random.sh k8s/homelab-prod/forgejo/admin password
 
 Check: `kubectl -n forgejo get externalsecret,cluster,replicationdestination,helmrelease`
 shows everything synced and Ready, and `https://git.prod.homelab.internal` signs in.
+
+## big-mvp
+
+`tenants/bigmvp` (HOMELAB-126, big-mvp ADR 0027) hosts big-mvp's dev and staging environments
+in namespaces `bigmvp-dev` and `bigmvp-staging`. Unlike the apps above, their manifests live in
+big-mvp (`deploy/k8s`): its CI renders each environment with the images pinned by digest and
+pushes it to GHCR as a Flux OCI artifact. This repository holds only the platform around them.
+
+| | dev | staging |
+|---|---|---|
+| Artifact | `oci://ghcr.io/daltonbuilds/bigmvp-deploy-dev` | `oci://ghcr.io/daltonbuilds/bigmvp-deploy-staging` |
+| Follows | tag `dev`, moved on every merge to main | the highest `vX.Y.Z` (semver `>=0.1.0`) |
+| Hostname | `dev.daltonbuilds.com` | `app.daltonbuilds.com` |
+| Postgres backups | none (reset nightly) | Barman to Garage, as every other Cluster |
+
+The only way in is big-mvp's cloudflared tunnel behind Cloudflare Access (HOMELAB-124): no
+Gateway label, no LoadBalancer, no NodePort.
+
+- **Two layers.** Kustomization `bigmvp` (`clusters/homelab-prod/tenants.yaml`) applies this
+  directory with the controller's own rights: the namespaces, quotas, RBAC, pull secrets,
+  admission policies and the Flux sources. It then hands each artifact to its own Kustomization,
+  `bigmvp-dev` or `bigmvp-staging`, which applies it as ServiceAccount `flux-system/bigmvp-<env>`.
+  That account's only rights are Role `flux-reconciler` in its namespace (`base/rbac.yaml`):
+  the kinds big-mvp renders, and no Secrets, RBAC, SecretStores or cluster-scoped objects. A
+  new kind in big-mvp's manifests fails the reconcile until it is added there.
+- **Dedicated worker.** prod-w-03's taint (homelab-infra HOMELAB-123) keeps everything else off
+  it; admission policy `bigmvp-dedicated-worker` refuses any pod in these namespaces that doesn't
+  select it (`nodeSelector: {workload: bigmvp}`). A pod for a check, such as
+  `scripts/postgres-restore-check.sh`'s scratch Cluster, needs that selector and the toleration too.
+- **Secrets.** Each environment reads only `secret/k8s/homelab-prod/bigmvp-<env>/*`: policy
+  `bigmvp-secret-scope` refuses any other key, store or `find` in an ExternalSecret that its
+  reconciler applies. The platform's own ExternalSecrets here aren't limited by it.
+- **Pod Security** is `restricted` (enforce, warn and audit), which RKE2's CIS profile enforces
+  anyway; the labels make it explicit. No ServiceAccount in these namespaces is bound to a Role
+  except the one CNPG binds for its Postgres instances. big-mvp's pods mount no token.
+- **Quota.** Each namespace gets 1.5 CPU and 3 GiB requested, 5 GiB of memory limits, 20 pods
+  and 4 PVCs (20 GiB), so both together fit prod-w-03 (4 vCPU, 12 GiB). Containers without
+  their own requests or memory limit get the LimitRange's (50m, 64Mi, limit 256Mi).
+- **Pull secrets.** big-mvp's GHCR packages are private. One read-only token, copied by ESO into
+  `flux-system/ghcr-bigmvp` (artifacts) and `ghcr-pull` in each namespace (images). The
+  Kustomizations add `ghcr-pull` to every Deployment and CronJob in the artifact.
+- **Staging's database** backs up like any other (see [Postgres](#postgres)):
+  `tenants/bigmvp/staging` includes the backup component, plus a NetworkPolicy that lets the
+  Postgres pods reach Garage through big-mvp's default deny, and `bigmvp-staging`'s
+  Kustomization patches the plugin into big-mvp's Cluster. Restoring it follows
+  [Restoring an app's database](#restoring-an-apps-database), with the recovery as a patch
+  in `tenants/bigmvp/sync-staging.yaml`, because the Cluster lives in big-mvp.
+
+**Seed OpenBao before the first sync**, from a plain terminal with the root token, in
+homelab-infra. GHCR accepts only a classic personal access token, not a fine-grained one. Use
+one with `read:packages` alone and an expiry; `username` is the GitHub login that owns it. A
+classic token can't be limited to a package: it reads every package its account can, so made
+from the owner's account it also reads their other private packages. A machine account given
+Read on big-mvp's four packages alone would narrow that; it isn't used for now. Off the LAN,
+first `export OPENBAO_SSH_JUMP=root@192.168.40.58`.
+
+```bash
+openbao/kv-put-prompt.sh k8s/homelab-prod/bigmvp/ghcr username token
+```
+
+To renew the token before it expires, run
+`openbao/kv-put-prompt.sh --patch k8s/homelab-prod/bigmvp/ghcr token`; ESO picks it up within
+the hour, and running pods are unaffected. An expired token stops new pulls and new artifacts.
+
+The environments' own secrets (`clerk`, `source-token-key`, `cloudflared`) are seeded under
+`k8s/homelab-prod/bigmvp-<env>/` (HOMELAB-124, HOMELAB-125).
+
+Check: `flux get kustomizations` shows `bigmvp`, `bigmvp-dev` and `bigmvp-staging` Ready (the
+last two only after big-mvp has pushed an artifact), and
+`kubectl -n bigmvp-dev get pods -o wide` shows every pod Running on prod-w-03.
+`kubectl get validatingadmissionpolicy bigmvp-dedicated-worker bigmvp-secret-scope -o yaml`
+shows no `typeChecking` warnings.
 
 ## Tools
 

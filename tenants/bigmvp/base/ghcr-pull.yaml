@@ -1,0 +1,22 @@
+---
+# The namespace's pull secret for big-mvp's private images (ghcr.io/daltonbuilds/bigmvp-api,
+# -web). The Flux Kustomization adds it to every pod template (sync-*.yaml). Same read-only
+# token as ghcr-bigmvp in flux-system.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: ghcr-pull
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: ghcr-pull
+    template:
+      type: kubernetes.io/dockerconfigjson
+      data:
+        .dockerconfigjson: '{"auths":{"ghcr.io":{"auth":"{{ printf "%s:%s" .username .token | b64enc }}"}}}'
+  dataFrom:
+    - extract:
+        key: k8s/homelab-prod/bigmvp/ghcr

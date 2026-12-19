@@ -1,0 +1,9 @@
+---
+# What each big-mvp namespace gets from the platform. dev/ and staging/ add the Namespace,
+# the RoleBinding and their own extras, and set the namespace.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - rbac.yaml
+  - quota.yaml
+  - ghcr-pull.yaml
